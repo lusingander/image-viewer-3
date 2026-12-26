@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 
+@MainActor
 struct TagStoreTests {
     private func withStore(_ test: (TagStore, URL) async throws -> Void) async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -70,6 +71,32 @@ struct TagStoreTests {
             }
             #expect(try db.strings("SELECT path FROM images").isEmpty)
             #expect(try await store.allTags().isEmpty)
+        }
+    }
+
+    @Test func libraryPublishesOnlyCommittedChanges() async throws {
+        try await withStore { _, url in
+            let image = url.deletingLastPathComponent().appending(path: "a.jpg")
+            let library = TagLibrary(url: url)
+            await library.load()
+            try #require(library.names == [])
+            try await library.attach(" 旅行 ", to: image)
+            let revision = library.revision
+            let db = try SQLiteConnection(url: url)
+            try db.execute("""
+                CREATE TRIGGER fail BEFORE DELETE ON image_tags
+                BEGIN SELECT RAISE(ABORT, 'delete failed'); END
+                """)
+            await #expect(throws: SQLiteConnection.Failure.self) {
+                try await library.detach("旅行", from: image)
+            }
+            #expect(library.revision == revision)
+            #expect(try await library.tags(for: image) == ["旅行"])
+            try db.execute("DROP TRIGGER fail")
+            try await library.detach("旅行", from: image)
+            #expect(library.revision > revision)
+            #expect(try await library.tags(for: image).isEmpty)
+            #expect(library.names == ["旅行"])
         }
     }
 

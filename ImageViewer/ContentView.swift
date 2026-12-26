@@ -11,18 +11,23 @@ struct ContentView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $selection) {
-                Section("フォルダ") {
-                    if let root {
-                        FolderRow(folder: root, initiallyExpanded: true)
-                    } else {
-                        Label("未選択", systemImage: "folder")
-                            .foregroundStyle(.secondary)
+            VSplitView {
+                List(selection: $selection) {
+                    Section("フォルダ") {
+                        if let root {
+                            FolderRow(folder: root, initiallyExpanded: true)
+                        } else {
+                            Label("未選択", systemImage: "folder")
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
+                .id(revision)
+                .listStyle(.sidebar)
+                .frame(minHeight: 120)
+                TagSidebar()
+                    .frame(minHeight: 90, idealHeight: 200)
             }
-            .id(revision)
-            .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 160, ideal: 220, max: 360)
         } detail: {
             Group {
@@ -83,4 +88,5 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
+        .environment(TagLibrary(url: URL.temporaryDirectory.appending(path: "ImageViewerPreview/data.sqlite3")))
 }

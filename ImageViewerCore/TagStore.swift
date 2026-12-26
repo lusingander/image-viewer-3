@@ -55,7 +55,7 @@ actor TagStore {
             """, [image.path]).sorted(by: Self.byName)
     }
 
-    private static func byName(_ a: String, _ b: String) -> Bool {
+    static func byName(_ a: String, _ b: String) -> Bool {
         a.localizedStandardCompare(b) == .orderedAscending
     }
 
@@ -63,7 +63,8 @@ actor TagStore {
         input.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
     }
 
-    func attach(_ input: String, to image: URL) throws {
+    @discardableResult
+    func attach(_ input: String, to image: URL) throws -> String {
         let name = Self.normalizedName(input)
         guard !name.isEmpty, !name.utf8.contains(0) else {
             throw SQLiteConnection.Failure(message: "有効なタグ名を入力してください。")
@@ -78,6 +79,7 @@ actor TagStore {
                 ON CONFLICT(image_id, tag_id) DO NOTHING
                 """, [image.path, name])
         }
+        return name
     }
 
     func detach(_ name: String, from image: URL) throws {
