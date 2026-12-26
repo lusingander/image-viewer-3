@@ -1,0 +1,92 @@
+import Foundation
+
+struct ImageFile: Identifiable, Sendable {
+    let url: URL
+    let name: String
+    let created: Date?
+
+    var id: URL { url }
+
+    init(url: URL, created: Date?) {
+        self.url = url
+        name = url.lastPathComponent
+        self.created = created
+    }
+}
+
+struct ImageSort: SortComparator {
+    enum Field: Hashable { case name, created }
+
+    let field: Field
+    var order: SortOrder = .forward
+
+    func compare(_ lhs: ImageFile, _ rhs: ImageFile) -> ComparisonResult {
+        if field == .created {
+            switch (lhs.created, rhs.created) {
+            case (nil, .some): return .orderedDescending
+            case (.some, nil): return .orderedAscending
+            case let (a?, b?) where a != b:
+                return order == .forward ? a.compare(b) : b.compare(a)
+            default: break
+            }
+        }
+        let (a, b) = order == .forward ? (lhs, rhs) : (rhs, lhs)
+        let byName = a.name.localizedStandardCompare(b.name)
+        if byName != .orderedSame { return byName }
+        return a.url.path.compare(b.url.path, options: .literal)
+    }
+}
+
+struct ImageList: Sendable {
+    private(set) var files: [ImageFile] = []
+    private(set) var sort = ImageSort(field: .name)
+
+    // Insert each new run at its sorted position without comparing all existing names again.
+    @concurrent
+    func updating(with batch: [ImageFile] = [], sort: ImageSort) async throws -> ImageList {
+        try Task.checkCancellation()
+        func before(_ a: ImageFile, _ b: ImageFile) throws -> Bool {
+            try Task.checkCancellation()
+            return sort.compare(a, b) == .orderedAscending
+        }
+        if files.isEmpty || self.sort != sort {
+            return try ImageList(files: (files + batch).sorted(by: before), sort: sort)
+        }
+        if batch.isEmpty { return self }
+
+        var merged: [ImageFile] = []
+        merged.reserveCapacity(files.count + batch.count)
+        var start = 0
+        for file in try batch.sorted(by: before) {
+            var low = start
+            var high = files.count
+            while low < high {
+                let mid = (low + high) / 2
+                if try before(files[mid], file) { low = mid + 1 }
+                else { high = mid }
+            }
+            merged.append(contentsOf: files[start..<low])
+            merged.append(file)
+            start = low
+        }
+        merged.append(contentsOf: files[start...])
+        return ImageList(files: merged, sort: sort)
+    }
+
+    func position(of id: URL) -> Position? {
+        guard let index = files.firstIndex(where: { $0.id == id }) else { return nil }
+        return Position(
+            file: files[index], number: index + 1, count: files.count,
+            previous: index > 0 ? files[index - 1].id : nil,
+            next: index + 1 < files.count ? files[index + 1].id : nil
+        )
+    }
+
+    struct Position {
+        let file: ImageFile
+        let number: Int
+        let count: Int
+        let previous: URL?
+        let next: URL?
+    }
+}

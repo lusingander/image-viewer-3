@@ -1,9 +1,25 @@
 import Foundation
 import ImageIO
 
+final class DecodedImage: Sendable {
+    let bitmap: CGImage
+    let pixelSize: CGSize
+
+    init(bitmap: CGImage, properties: [CFString: Any]?) {
+        self.bitmap = bitmap
+        let width = properties?[kCGImagePropertyPixelWidth] as? Int ?? bitmap.width
+        let height = properties?[kCGImagePropertyPixelHeight] as? Int ?? bitmap.height
+        // Image I/O rotates the bitmap for EXIF orientations 5 through 8.
+        let orientation = properties?[kCGImagePropertyOrientation] as? Int ?? 1
+        pixelSize = (5...8).contains(orientation)
+            ? CGSize(width: height, height: width)
+            : CGSize(width: width, height: height)
+    }
+}
+
 // Each worker decodes one image at a time and skips requests canceled while waiting.
 private actor ThumbnailWorker {
-    func decode(_ url: URL, pixels: Int) throws -> CGImage {
+    func decode(_ url: URL, pixels: Int) throws -> DecodedImage {
         try Task.checkCancellation()
         return try autoreleasepool {
             let options: [CFString: Any] = [
@@ -23,7 +39,10 @@ private actor ThumbnailWorker {
                   ) else {
                 throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: url])
             }
-            return image
+            let properties = CGImageSourceCopyPropertiesAtIndex(
+                source, CGImageSourceGetPrimaryImageIndex(source), nil
+            ) as? [CFString: Any]
+            return DecodedImage(bitmap: image, properties: properties)
         }
     }
 }
@@ -32,13 +51,17 @@ private actor ThumbnailWorker {
 final class ThumbnailLoader {
     private let workers = (0..<4).map { _ in ThumbnailWorker() }
     private var nextWorker = 0
-    private let cache = NSCache<NSString, CGImage>()
+    private let cache = NSCache<NSString, DecodedImage>()
 
     init() {
         cache.totalCostLimit = 128 * 1024 * 1024
     }
 
     func thumbnail(for url: URL, pixels: Int) async throws -> CGImage {
+        try await load(url, pixels: pixels).bitmap
+    }
+
+    func load(_ url: URL, pixels: Int) async throws -> DecodedImage {
         try Task.checkCancellation()
         let key = "\(pixels):\(url.path)" as NSString
         if let image = cache.object(forKey: key) { return image }
@@ -47,7 +70,10 @@ final class ThumbnailLoader {
         nextWorker = (nextWorker + 1) % workers.count
         let image = try await worker.decode(url, pixels: pixels)
         try Task.checkCancellation()
-        cache.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
+        let cost = image.bitmap.bytesPerRow * image.bitmap.height
+        if cost <= cache.totalCostLimit {
+            cache.setObject(image, forKey: key, cost: cost)
+        }
         return image
     }
 }
