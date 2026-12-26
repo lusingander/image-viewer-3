@@ -14,14 +14,16 @@ struct ImageBrowser: View {
     @Binding var settings: BrowserSettings
 
     @State private var loader = ThumbnailLoader()
-    @State private var list = ImageList()
+    @State private var navigation = ImageNavigation()
     @State private var selected: URL?
-    @State private var displayed: URL?
     @State private var scanning = true
     @State private var scanError: String?
     @State private var failureCount = 0
     @State private var firstFailure: String?
     @FocusState private var resultsFocused: Bool
+
+    private var list: ImageList { navigation.list }
+    private var displayed: URL? { navigation.position?.file.id }
 
     var body: some View {
         // Keep the browser mounted so that returning without navigating preserves the exact offset.
@@ -48,12 +50,9 @@ struct ImageBrowser: View {
             .disabled(displayed != nil)
             .accessibilityHidden(displayed != nil)
             .overlay {
-                if let displayed, let position = list.position(of: displayed) {
-                    ImageViewerPane(position: position, loader: loader) { url in
-                        self.displayed = url
-                    } close: {
-                        self.displayed = nil
-                    }
+                if let position = navigation.position {
+                    ImageViewerPane(position: position, loader: loader,
+                                    move: navigation.move, close: navigation.close)
                 }
             }
             .onChange(of: displayed) { old, new in
@@ -135,7 +134,7 @@ struct ImageBrowser: View {
             .focused($resultsFocused)
             .onKeyPress(.return) {
                 guard let selected, displayed == nil else { return .ignored }
-                displayed = selected
+                navigation.open(selected)
                 return .handled
             }
         }
@@ -200,7 +199,7 @@ struct ImageBrowser: View {
 
     private func open(_ id: URL) {
         selected = id
-        displayed = id
+        navigation.open(id)
     }
 
     private var statusBar: some View {
@@ -233,7 +232,7 @@ struct ImageBrowser: View {
             let sorted = try await list.updating(sort: settings.sort)
             // A newer batch already includes the requested order.
             if !Task.isCancelled, sorted.sort == settings.sort, sorted.files.count == list.files.count {
-                list = sorted
+                navigation.list = sorted
             }
         } catch is CancellationError {
             return
@@ -245,7 +244,7 @@ struct ImageBrowser: View {
     private func scan() async {
         guard scanning else { return }
         // Discard partial results if SwiftUI restarts an interrupted scan.
-        list = ImageList()
+        navigation.list = ImageList()
         failureCount = 0
         firstFailure = nil
         do {
@@ -255,7 +254,7 @@ struct ImageBrowser: View {
                     let updated = try await list.updating(with: batch.images, sort: settings.sort)
                     try Task.checkCancellation()
                     if updated.sort == settings.sort {
-                        list = updated
+                        navigation.list = updated
                         break
                     }
                 }

@@ -37,4 +37,48 @@ struct ImageListTests {
         #expect(updated.position(of: item.id)?.number == 2)
         #expect(updated.position(of: item.id)?.previous == other.id)
     }
+
+    @MainActor @Test func repeatedInputVisitsEveryImageInBothDirections() async throws {
+        let files = (1...12).map { file("photos/\($0).png", Double($0)) }
+        let navigation = ImageNavigation()
+        navigation.list = try await ImageList().updating(with: files.reversed(), sort: byName)
+        navigation.open(files[0].id)
+        // Reuse the same handler without yielding to a render pass.
+        let move = navigation.move
+        for expected in files.dropFirst() {
+            move(.next)
+            #expect(navigation.position?.file.id == expected.id)
+        }
+        move(.next)
+        #expect(navigation.position?.number == files.count)
+        for expected in files.reversed().dropFirst() {
+            move(.previous)
+            #expect(navigation.position?.file.id == expected.id)
+        }
+        move(.previous)
+        #expect(navigation.position?.number == 1)
+    }
+
+    @MainActor @Test func navigationTracksTheSameFileAcrossScanUpdates() async throws {
+        let a = file("A/2.jpg", 1)
+        let b = file("B/2.jpg", 2)
+        let c = file("C/1.jpg", 3)
+        let navigation = ImageNavigation()
+        navigation.list = try await ImageList().updating(with: [b, a], sort: byName)
+        navigation.open(b.id)
+        let move = navigation.move
+        navigation.list = try await navigation.list.updating(with: [c], sort: byName)
+        #expect(navigation.position?.number == 3)
+        move(.previous)
+        #expect(navigation.position?.file.id == a.id)
+        navigation.list = try await navigation.list.updating(sort: newest)
+        #expect(navigation.position?.number == 3)
+        move(.previous)
+        #expect(navigation.position?.file.id == b.id)
+        move(.previous)
+        #expect(navigation.position?.file.id == c.id)
+        navigation.close()
+        move(.next)
+        #expect(navigation.position == nil)
+    }
 }

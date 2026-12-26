@@ -4,7 +4,7 @@ import OSLog
 struct ImageViewerPane: View {
     let position: ImageList.Position
     let loader: ThumbnailLoader
-    let move: (URL) -> Void
+    let move: (ImageNavigation.Direction) -> Void
     let close: () -> Void
     @FocusState private var focused: Bool
 
@@ -25,10 +25,10 @@ struct ImageViewerPane: View {
                     .monospacedDigit()
                     .fixedSize()
                 ControlGroup {
-                    Button("前の画像", systemImage: "chevron.left") { navigate(position.previous) }
+                    Button("前の画像", systemImage: "chevron.left") { move(.previous) }
                         .disabled(position.previous == nil)
                         .help("前の画像（←）")
-                    Button("次の画像", systemImage: "chevron.right") { navigate(position.next) }
+                    Button("次の画像", systemImage: "chevron.right") { move(.next) }
                         .disabled(position.next == nil)
                         .help("次の画像（→）")
                 }
@@ -45,13 +45,9 @@ struct ImageViewerPane: View {
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
-        .onAppear { focused = true }
-        .onKeyPress(.leftArrow) {
-            navigate(position.previous)
-            return .handled
-        }
-        .onKeyPress(.rightArrow) {
-            navigate(position.next)
+        .onChange(of: position.file.id, initial: true) { focused = true }
+        .onKeyPress(keys: [.leftArrow, .rightArrow], phases: [.down, .repeat]) { key in
+            move(key.key == .leftArrow ? .previous : .next)
             return .handled
         }
         .task(id: [position.next, position.previous], priority: .utility) {
@@ -65,10 +61,6 @@ struct ImageViewerPane: View {
                 }
             }
         }
-    }
-
-    private func navigate(_ url: URL?) {
-        if let url { move(url) }
     }
 }
 

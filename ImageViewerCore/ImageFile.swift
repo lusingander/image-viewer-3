@@ -75,8 +75,13 @@ struct ImageList: Sendable {
 
     func position(of id: URL) -> Position? {
         guard let index = files.firstIndex(where: { $0.id == id }) else { return nil }
+        return position(at: index)
+    }
+
+    func position(at index: Int) -> Position? {
+        guard files.indices.contains(index) else { return nil }
         return Position(
-            file: files[index], number: index + 1, count: files.count,
+            file: files[index], index: index, count: files.count,
             previous: index > 0 ? files[index - 1].id : nil,
             next: index + 1 < files.count ? files[index + 1].id : nil
         )
@@ -84,7 +89,8 @@ struct ImageList: Sendable {
 
     struct Position {
         let file: ImageFile
-        let number: Int
+        let index: Int
+        var number: Int { index + 1 }
         let count: Int
         let previous: URL?
         let next: URL?
