@@ -1,0 +1,63 @@
+import SwiftUI
+
+struct ThumbnailCell: View {
+    let url: URL
+    let size: Double
+    let loader: ThumbnailLoader
+    @Environment(\.displayScale) private var displayScale
+    @State private var visible = false
+    @State private var image: CGImage?
+    @State private var failure: String?
+
+    var body: some View {
+        VStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 6)
+                .fill(.quaternary.opacity(0.5))
+                .frame(height: size)
+                .overlay {
+                    if let image {
+                        Image(decorative: image, scale: displayScale)
+                            .resizable()
+                            .scaledToFit()
+                    } else if let failure {
+                        Label("読み込み失敗", systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .help(failure)
+                    } else {
+                        Image(systemName: "photo")
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+            Text(url.lastPathComponent)
+                .font(.callout)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .help(failure.map { "\(url.path)\n\($0)" } ?? url.path)
+        .onScrollVisibilityChange(threshold: 0.01) { visible = $0 }
+        .onDisappear { image = nil }
+        .task(id: visible ? pixelSize : nil) {
+            guard visible else {
+                image = nil
+                return
+            }
+            do {
+                let thumbnail = try await loader.thumbnail(for: url, pixels: pixelSize)
+                guard !Task.isCancelled else { return }
+                image = thumbnail
+                failure = nil
+            } catch {
+                guard !Task.isCancelled else { return }
+                failure = error.localizedDescription
+                image = nil
+            }
+        }
+    }
+
+    // スライダー操作中は近い解像度を共有する。
+    private var pixelSize: Int {
+        Int(ceil(size * displayScale / 128)) * 128
+    }
+}

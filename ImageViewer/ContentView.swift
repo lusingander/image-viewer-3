@@ -1,25 +1,81 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ContentView: View {
+    @State private var isChoosingFolder = false
+    @State private var openError: String?
+    @State private var root: URL?
+    @State private var selection: URL?
+    @State private var revision = 0
+    @State private var recursive = true
+    @State private var thumbnailSize = 160.0
+
     var body: some View {
         NavigationSplitView {
-            List {
+            List(selection: $selection) {
                 Section("フォルダ") {
-                    Label("未選択", systemImage: "folder")
-                        .foregroundStyle(.secondary)
+                    if let root {
+                        FolderRow(folder: root, initiallyExpanded: true)
+                    } else {
+                        Label("未選択", systemImage: "folder")
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
+            .id(revision)
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 160, ideal: 220, max: 360)
         } detail: {
-            ContentUnavailableView {
-                Label("フォルダを開いてください", systemImage: "photo.on.rectangle.angled")
-            } description: {
-                Text("フォルダ内の画像がここに表示されます。")
+            Group {
+                if let folder = selection ?? root {
+                    ImageGrid(folder: folder, recursive: $recursive, thumbnailSize: $thumbnailSize)
+                        .id(revision)
+                } else {
+                    welcome
+                }
             }
             .frame(minWidth: 360, minHeight: 280)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("フォルダを開く…", systemImage: "folder.badge.plus") {
+                        isChoosingFolder = true
+                    }
+                    .keyboardShortcut("o")
+                    .help("フォルダを開く（⌘O）")
+                }
+            }
         }
         .frame(minWidth: 560, minHeight: 360)
+        .fileImporter(isPresented: $isChoosingFolder, allowedContentTypes: [.folder]) { result in
+            switch result {
+            case .success(let folder):
+                root = folder
+                selection = folder
+                // 同じ場所を開き直した場合もツリーとサムネイルを更新する。
+                revision += 1
+            case .failure(let error):
+                openError = error.localizedDescription
+            }
+        }
+        .alert("フォルダを開けません", isPresented: Binding(
+            get: { openError != nil },
+            set: { if !$0 { openError = nil } }
+        )) {
+            Button("閉じる", role: .cancel) {}
+        } message: {
+            Text(openError ?? "")
+        }
+    }
+
+    private var welcome: some View {
+        ContentUnavailableView {
+            Label("フォルダを開いてください", systemImage: "photo.on.rectangle.angled")
+        } description: {
+            Text("フォルダ内の画像がここに表示されます。")
+        } actions: {
+            Button("フォルダを開く…") { isChoosingFolder = true }
+                .buttonStyle(.borderedProminent)
+        }
     }
 }
 
