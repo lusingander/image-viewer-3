@@ -20,6 +20,7 @@ final class TagLibrary {
         loadError = nil
         do {
             names = try await store.allTags()
+            revision += 1
         } catch {
             loadError = error.localizedDescription
         }

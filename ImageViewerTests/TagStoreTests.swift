@@ -26,11 +26,14 @@ struct TagStoreTests {
 
     @Test func sharedTagsSurviveReopeningAndRemovingOneLink() async throws {
         try await withStore { store, url in
-            let a = url.appending(path: "旅の写真/100% #1.jpg")
-            let b = url.appending(path: "別/100% #1.jpg")
+            let root = url.deletingLastPathComponent()
+            let a = root.appending(path: "旅の写真/100% #1.jpg")
+            let b = root.appending(path: "別/100% #1.jpg")
             try await store.attach("風景", to: a)
             try await store.attach("A's", to: a)
             try await store.attach("風景", to: b)
+            let db = try SQLiteConnection(url: url)
+            #expect(try db.strings("SELECT path FROM images ORDER BY id") == [a.path, b.path])
             let reopened = TagStore(url: url)
             #expect(try await reopened.tags(for: a) == ["A's", "風景"])
             #expect(try await reopened.tags(for: b) == ["風景"])
@@ -71,6 +74,22 @@ struct TagStoreTests {
             }
             #expect(try db.strings("SELECT path FROM images").isEmpty)
             #expect(try await store.allTags().isEmpty)
+        }
+    }
+
+    @Test func libraryCanRetryAfterDatabaseLockIsReleased() async throws {
+        try await withStore { store, url in
+            try await store.attach("旅行", to: url.appendingPathExtension("jpg"))
+            let db = try SQLiteConnection(url: url)
+            try db.execute("BEGIN EXCLUSIVE")
+            let library = TagLibrary(url: url)
+            await library.load()
+            #expect(library.names == nil)
+            #expect(library.loadError != nil)
+            try db.execute("ROLLBACK")
+            await library.load()
+            #expect(library.loadError == nil)
+            #expect(library.names == ["旅行"])
         }
     }
 

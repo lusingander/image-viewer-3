@@ -7,12 +7,13 @@ struct ImageViewerPane: View {
     let move: (ImageNavigation.Direction) -> Void
     let close: () -> Void
     @FocusState private var focused: Bool
+    @State private var addingTag = false
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Button("一覧に戻る", systemImage: "chevron.backward", action: close)
-                    .keyboardShortcut(.cancelAction)
+                    .keyboardShortcut(addingTag ? nil : .cancelAction)
                     .help("一覧に戻る（Esc）")
                 Text(position.file.name)
                     .font(.headline)
@@ -37,7 +38,7 @@ struct ImageViewerPane: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             Divider()
-            ImageDetail(url: position.file.url, loader: loader)
+            ImageDetail(url: position.file.url, loader: loader, addingTag: $addingTag)
                 .id(position.file.id)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -45,8 +46,15 @@ struct ImageViewerPane: View {
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
-        .onChange(of: position.file.id, initial: true) { focused = true }
+        .onChange(of: position.file.id, initial: true) {
+            addingTag = false
+            focused = true
+        }
+        .onChange(of: addingTag) {
+            if !addingTag { focused = true }
+        }
         .onKeyPress(keys: [.leftArrow, .rightArrow], phases: [.down, .repeat]) { key in
+            guard !addingTag else { return .ignored }
             move(key.key == .leftArrow ? .previous : .next)
             return .handled
         }
@@ -68,6 +76,7 @@ private struct ImageDetail: View {
     static let previewPixels = 2048
     let url: URL
     let loader: ThumbnailLoader
+    @Binding var addingTag: Bool
     @Environment(\.displayScale) private var displayScale
     @State private var image: DecodedImage?
     @State private var failure: String?
@@ -87,6 +96,7 @@ private struct ImageDetail: View {
                 VStack(spacing: 0) {
                     canvas(image, viewport: viewport)
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { bounds = $0 }
+                    TagEditor(image: url, adding: $addingTag)
                     zoomControls(viewport)
                 }
             } else {

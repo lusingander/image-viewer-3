@@ -8,6 +8,7 @@ struct ContentView: View {
     @State private var selection: URL?
     @State private var revision = 0
     @State private var settings = BrowserSettings()
+    @State private var tagEdits = TagEdits()
 
     var body: some View {
         NavigationSplitView {
@@ -53,6 +54,7 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: 560, minHeight: 360)
+        .environment(tagEdits)
         .fileImporter(isPresented: $isChoosingFolder, allowedContentTypes: [.folder]) { result in
             switch result {
             case .success(let folder):
@@ -72,6 +74,14 @@ struct ContentView: View {
         } message: {
             Text(openError ?? "")
         }
+        .alert("タグを保存できません", isPresented: Binding(
+            get: { tagEdits.failure != nil },
+            set: { if !$0 { tagEdits.failure = nil } }
+        )) {
+            Button("閉じる", role: .cancel) {}
+        } message: {
+            Text(tagEdits.failure ?? "")
+        }
     }
 
     private var welcome: some View {
@@ -87,6 +97,8 @@ struct ContentView: View {
 }
 
 #Preview {
+    let tags = TagLibrary(url: URL.temporaryDirectory.appending(path: "ImageViewerPreview/data.sqlite3"))
     ContentView()
-        .environment(TagLibrary(url: URL.temporaryDirectory.appending(path: "ImageViewerPreview/data.sqlite3")))
+        .environment(tags)
+        .task { await tags.load() }
 }
