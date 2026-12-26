@@ -1,0 +1,94 @@
+import Foundation
+
+enum FolderScanner {
+    struct Batch: Sendable {
+        var images: [URL] = []
+        var failureCount = 0
+        var firstFailure: String?
+
+        mutating func record(_ error: Error, at url: URL) {
+            failureCount += 1
+            if firstFailure == nil {
+                firstFailure = "\(url.lastPathComponent)  —  \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private static let extensions: Set<String> = [
+        "jpg", "jpeg", "jpe", "png", "gif", "webp", "heic", "tif", "tiff"
+    ]
+    private static let keys: Set<URLResourceKey> = [
+        .isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .isPackageKey
+    ]
+
+    private static func entries(in folder: URL) throws -> [URL] {
+        try Task.checkCancellation()
+        return try FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles
+        )
+    }
+
+    @concurrent
+    static func subfolders(in folder: URL) async throws -> [URL] {
+        var folders: [URL] = []
+        for url in try entries(in: folder) {
+            try Task.checkCancellation()
+            let values = try url.resourceValues(forKeys: keys)
+            if values.isDirectory == true, values.isSymbolicLink != true, values.isPackage != true {
+                folders.append(url)
+            }
+        }
+        return folders.sorted {
+            $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+        }
+    }
+
+    @concurrent
+    static func scan(
+        in root: URL, recursive: Bool,
+        receive: @MainActor @Sendable (Batch) -> Void
+    ) async throws {
+        var pending = [root]
+        var batch = Batch()
+        // 最初の画面を早く埋め、その後はまとめて一覧を更新する。
+        var batchSize = 48
+        var lastUpdate = ContinuousClock.now
+        while let folder = pending.popLast() {
+            let contents: [URL]
+            do {
+                contents = try entries(in: folder)
+            } catch {
+                if folder == root || error is CancellationError { throw error }
+                batch.record(error, at: folder)
+                continue
+            }
+            for url in contents {
+                try Task.checkCancellation()
+                do {
+                    let values = try url.resourceValues(forKeys: keys)
+                    guard values.isSymbolicLink != true, values.isPackage != true else { continue }
+                    if values.isDirectory == true {
+                        if recursive { pending.append(url) }
+                    } else if values.isRegularFile == true, extensions.contains(url.pathExtension.lowercased()) {
+                        batch.images.append(url)
+                    }
+                } catch {
+                    batch.record(error, at: url)
+                }
+
+                if batch.images.count >= batchSize || lastUpdate.duration(to: .now) >= .milliseconds(100) {
+                    if !batch.images.isEmpty || batch.failureCount > 0 {
+                        await receive(batch)
+                        batch = Batch()
+                        batchSize = 512
+                    }
+                    lastUpdate = .now
+                }
+            }
+        }
+        try Task.checkCancellation()
+        if !batch.images.isEmpty || batch.failureCount > 0 {
+            await receive(batch)
+        }
+    }
+}

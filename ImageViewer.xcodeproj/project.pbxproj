@@ -21,6 +21,11 @@
 			path = ImageViewerTests;
 			sourceTree = "<group>";
 		};
+		A20000000000000000000003 /* ImageViewerCore */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ImageViewerCore;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXGroup section */
@@ -28,6 +33,7 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000001 /* ImageViewer */,
+				A20000000000000000000003 /* ImageViewerCore */,
 				A20000000000000000000002 /* ImageViewerTests */,
 				A30000000000000000000002 /* Products */,
 			);
@@ -53,7 +59,10 @@
 				A60000000000000000000002 /* Resources */,
 			);
 			dependencies = ();
-			fileSystemSynchronizedGroups = (A20000000000000000000001 /* ImageViewer */);
+			fileSystemSynchronizedGroups = (
+				A20000000000000000000001 /* ImageViewer */,
+				A20000000000000000000003 /* ImageViewerCore */,
+			);
 			name = ImageViewer;
 			productName = ImageViewer;
 			productReference = A10000000000000000000001 /* ImageViewer.app */;
@@ -64,7 +73,10 @@
 			buildConfigurationList = A80000000000000000000003 /* ImageViewerTests */;
 			buildPhases = (A60000000000000000000003 /* Sources */);
 			dependencies = ();
-			fileSystemSynchronizedGroups = (A20000000000000000000002 /* ImageViewerTests */);
+			fileSystemSynchronizedGroups = (
+				A20000000000000000000002 /* ImageViewerTests */,
+				A20000000000000000000003 /* ImageViewerCore */,
+			);
 			name = ImageViewerTests;
 			productName = ImageViewerTests;
 			productReference = A10000000000000000000002 /* ImageViewerTests.xctest */;
