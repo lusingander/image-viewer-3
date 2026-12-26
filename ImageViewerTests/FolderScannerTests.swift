@@ -19,7 +19,7 @@ struct FolderScannerTests {
         var result: [URL] = []
         try await FolderScanner.scan(in: folder, recursive: recursive) { batch in
             #expect(batch.failureCount == 0)
-            result += batch.images
+            result += batch.images.map(\.url)
         }
         return result
     }
@@ -101,9 +101,10 @@ struct FolderScannerTests {
             ))
             CGImageDestinationAddImage(destination, source, nil)
             try #require(CGImageDestinationFinalize(destination))
-            let thumbnail = try await loader.thumbnail(for: valid, pixels: 40)
-            #expect(thumbnail.width == 40)
-            #expect(thumbnail.height == 20)
+            let preview = try await loader.load(valid, pixels: 40)
+            #expect(preview.bitmap.width == 40)
+            #expect(preview.bitmap.height == 20)
+            #expect(preview.pixelSize == CGSize(width: 200, height: 100))
         }
     }
 }

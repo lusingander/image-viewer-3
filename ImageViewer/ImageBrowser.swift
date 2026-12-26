@@ -1,0 +1,271 @@
+import SwiftUI
+
+struct BrowserSettings {
+    enum Mode { case grid, list }
+
+    var mode = Mode.grid
+    var sort = ImageSort(field: .name)
+    var recursive = true
+    var thumbnailSize = 160.0
+}
+
+struct ImageBrowser: View {
+    let folder: URL
+    @Binding var settings: BrowserSettings
+
+    @State private var loader = ThumbnailLoader()
+    @State private var list = ImageList()
+    @State private var selected: URL?
+    @State private var displayed: URL?
+    @State private var scanning = true
+    @State private var scanError: String?
+    @State private var failureCount = 0
+    @State private var firstFailure: String?
+    @FocusState private var resultsFocused: Bool
+
+    var body: some View {
+        // Keep the browser mounted so that returning without navigating preserves the exact offset.
+        ScrollViewReader { proxy in
+            VStack(spacing: 0) {
+                controls
+                Divider()
+                if let firstFailure {
+                    Label("読み込めなかった項目が \(failureCount) 件あります。\n\(firstFailure)",
+                          systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .lineLimit(3)
+                        .help(firstFailure)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(.orange.opacity(0.1))
+                }
+                results
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Divider()
+                statusBar
+            }
+            .opacity(displayed == nil ? 1 : 0)
+            .disabled(displayed != nil)
+            .accessibilityHidden(displayed != nil)
+            .overlay {
+                if let displayed, let position = list.position(of: displayed) {
+                    ImageViewerPane(position: position, loader: loader) { url in
+                        self.displayed = url
+                    } close: {
+                        self.displayed = nil
+                    }
+                }
+            }
+            .onChange(of: displayed) { old, new in
+                guard new == nil, let last = old else { return }
+                resultsFocused = true
+                if selected != last {
+                    selected = last
+                    proxy.scrollTo(last, anchor: .center)
+                }
+            }
+            .onChange(of: settings.mode) {
+                resultsFocused = true
+                if let selected { proxy.scrollTo(selected, anchor: .center) }
+            }
+            .onChange(of: list.sort) {
+                if let selected { proxy.scrollTo(selected, anchor: .center) }
+            }
+        }
+        .task { await scan() }
+        .task(id: settings.sort) { await reorder() }
+    }
+
+    private var controls: some View {
+        HStack {
+            Picker("表示形式", selection: $settings.mode) {
+                Label("グリッド", systemImage: "square.grid.2x2").tag(BrowserSettings.Mode.grid)
+                Label("リスト", systemImage: "list.bullet").tag(BrowserSettings.Mode.list)
+            }
+            .labelsHidden()
+            .labelStyle(.iconOnly)
+            .pickerStyle(.segmented)
+            .fixedSize()
+
+            Menu {
+                Picker("並び順", selection: $settings.sort) {
+                    Text("ファイル名（昇順）").tag(ImageSort(field: .name))
+                    Text("ファイル名（降順）").tag(ImageSort(field: .name, order: .reverse))
+                    Divider()
+                    Text("作成日時（新しい順）").tag(ImageSort(field: .created, order: .reverse))
+                    Text("作成日時（古い順）").tag(ImageSort(field: .created))
+                }
+                .pickerStyle(.inline)
+            } label: {
+                ViewThatFits(in: .horizontal) {
+                    Label("並び順", systemImage: "arrow.up.arrow.down")
+                    Image(systemName: "arrow.up.arrow.down")
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .help("並び順")
+            Spacer()
+            Toggle("サブフォルダを含める", isOn: $settings.recursive)
+                .toggleStyle(.checkbox)
+                .fixedSize()
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+    }
+
+    @ViewBuilder private var results: some View {
+        if let scanError {
+            ContentUnavailableView("フォルダを読み込めません", systemImage: "folder.badge.questionmark",
+                                   description: Text(scanError))
+        } else if list.files.isEmpty && scanning {
+            ProgressView("画像を探しています…")
+        } else if list.files.isEmpty && failureCount > 0 {
+            ContentUnavailableView("表示できる画像がありません", systemImage: "exclamationmark.triangle",
+                                   description: Text("読み込めなかった項目があります。"))
+        } else if list.files.isEmpty {
+            ContentUnavailableView("画像が見つかりません", systemImage: "photo.on.rectangle",
+                                   description: Text("表示できる形式の画像がありません。"))
+        } else {
+            Group {
+                switch settings.mode {
+                case .grid: grid
+                case .list: table
+                }
+            }
+            .focused($resultsFocused)
+            .onKeyPress(.return) {
+                guard let selected, displayed == nil else { return .ignored }
+                displayed = selected
+                return .handled
+            }
+        }
+    }
+
+    private var grid: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: settings.thumbnailSize), spacing: 16)],
+                      spacing: 18) {
+                ForEach(list.files) { file in
+                    ThumbnailCell(url: file.url, size: settings.thumbnailSize, loader: loader)
+                        .padding(5)
+                        .background {
+                            if selected == file.id {
+                                RoundedRectangle(cornerRadius: 10)
+                                    .fill(Color.accentColor.opacity(0.16))
+                                    .strokeBorder(Color.accentColor, lineWidth: 2)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) { open(file.id) }
+                        .simultaneousGesture(TapGesture().onEnded {
+                            selected = file.id
+                            resultsFocused = true
+                        })
+                }
+            }
+            .padding()
+        }
+        .focusable()
+        .focusEffectDisabled()
+    }
+
+    private var table: some View {
+        Table(list.files, selection: $selected, sortOrder: Binding(
+            get: { [settings.sort] },
+            set: { if let first = $0.first { settings.sort = first } }
+        )) {
+            TableColumn("ファイル名", sortUsing: ImageSort(field: .name)) { file in
+                Text(file.name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(file.url.path)
+            }
+            TableColumn("作成日時", sortUsing: ImageSort(field: .created)) { file in
+                if let created = file.created {
+                    Text(created, format: .dateTime.year().month(.twoDigits).day().hour().minute().second())
+                        .monospacedDigit()
+                        .lineLimit(1)
+                } else {
+                    Text("—")
+                }
+            }
+            .width(min: 155, ideal: 180)
+        }
+        .contextMenu(forSelectionType: URL.self) { ids in
+            if let id = ids.first { Button("開く") { open(id) } }
+        } primaryAction: { ids in
+            if let id = ids.first { open(id) }
+        }
+    }
+
+    private func open(_ id: URL) {
+        selected = id
+        displayed = id
+    }
+
+    private var statusBar: some View {
+        HStack {
+            if scanning { ProgressView().controlSize(.small) }
+            Text(scanning ? "走査中  \(list.files.count) 枚" : "\(list.files.count) 枚")
+                .monospacedDigit()
+            Spacer()
+            if settings.mode == .grid {
+                Slider(value: $settings.thumbnailSize, in: 96...288, step: 16) {
+                    Text("サムネイルサイズ")
+                } minimumValueLabel: {
+                    Image(systemName: "square.grid.3x3")
+                } maximumValueLabel: {
+                    Image(systemName: "square.grid.2x2")
+                }
+                .labelsHidden()
+                .frame(maxWidth: 180)
+                .help("サムネイルサイズ")
+            }
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+    }
+
+    private func reorder() async {
+        guard list.sort != settings.sort else { return }
+        do {
+            let sorted = try await list.updating(sort: settings.sort)
+            // A newer batch already includes the requested order.
+            if !Task.isCancelled, sorted.sort == settings.sort, sorted.files.count == list.files.count {
+                list = sorted
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            scanError = error.localizedDescription
+        }
+    }
+
+    private func scan() async {
+        guard scanning else { return }
+        // Discard partial results if SwiftUI restarts an interrupted scan.
+        list = ImageList()
+        failureCount = 0
+        firstFailure = nil
+        do {
+            try await FolderScanner.scan(in: folder, recursive: settings.recursive) { batch in
+                // Retry the same batch if the user changed the order while sorting.
+                while true {
+                    let updated = try await list.updating(with: batch.images, sort: settings.sort)
+                    try Task.checkCancellation()
+                    if updated.sort == settings.sort {
+                        list = updated
+                        break
+                    }
+                }
+                failureCount += batch.failureCount
+                if firstFailure == nil { firstFailure = batch.firstFailure }
+            }
+        } catch {
+            guard !Task.isCancelled else { return }
+            scanError = error.localizedDescription
+        }
+        if !Task.isCancelled { scanning = false }
+    }
+}

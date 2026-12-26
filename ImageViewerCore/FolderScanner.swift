@@ -2,7 +2,7 @@ import Foundation
 
 enum FolderScanner {
     struct Batch: Sendable {
-        var images: [URL] = []
+        var images: [ImageFile] = []
         var failureCount = 0
         var firstFailure: String?
 
@@ -18,7 +18,7 @@ enum FolderScanner {
         "jpg", "jpeg", "jpe", "png", "gif", "webp", "heic", "tif", "tiff"
     ]
     private static let keys: Set<URLResourceKey> = [
-        .isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .isPackageKey
+        .isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .isPackageKey, .creationDateKey
     ]
 
     private static func entries(in folder: URL) throws -> [URL] {
@@ -46,7 +46,7 @@ enum FolderScanner {
     @concurrent
     static func scan(
         in root: URL, recursive: Bool,
-        receive: @MainActor @Sendable (Batch) -> Void
+        receive: @MainActor @Sendable (Batch) async throws -> Void
     ) async throws {
         var pending = [root]
         var batch = Batch()
@@ -70,7 +70,7 @@ enum FolderScanner {
                     if values.isDirectory == true {
                         if recursive { pending.append(url) }
                     } else if values.isRegularFile == true, extensions.contains(url.pathExtension.lowercased()) {
-                        batch.images.append(url)
+                        batch.images.append(ImageFile(url: url, created: values.creationDate))
                     }
                 } catch {
                     batch.record(error, at: url)
@@ -78,7 +78,7 @@ enum FolderScanner {
 
                 if batch.images.count >= batchSize || lastUpdate.duration(to: .now) >= .milliseconds(100) {
                     if !batch.images.isEmpty || batch.failureCount > 0 {
-                        await receive(batch)
+                        try await receive(batch)
                         batch = Batch()
                         batchSize = 512
                     }
@@ -88,7 +88,7 @@ enum FolderScanner {
         }
         try Task.checkCancellation()
         if !batch.images.isEmpty || batch.failureCount > 0 {
-            await receive(batch)
+            try await receive(batch)
         }
     }
 }

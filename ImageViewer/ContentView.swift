@@ -7,8 +7,7 @@ struct ContentView: View {
     @State private var root: URL?
     @State private var selection: URL?
     @State private var revision = 0
-    @State private var recursive = true
-    @State private var thumbnailSize = 160.0
+    @State private var settings = BrowserSettings()
 
     var body: some View {
         NavigationSplitView {
@@ -28,7 +27,10 @@ struct ContentView: View {
         } detail: {
             Group {
                 if let folder = selection ?? root {
-                    ImageGrid(folder: folder, recursive: $recursive, thumbnailSize: $thumbnailSize)
+                    ImageBrowser(folder: folder, settings: $settings)
+                        .navigationTitle(folder.lastPathComponent)
+                        .id(folder)
+                        .id(settings.recursive)
                         .id(revision)
                 } else {
                     welcome
