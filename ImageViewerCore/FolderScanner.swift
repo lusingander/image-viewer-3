@@ -50,7 +50,7 @@ enum FolderScanner {
     ) async throws {
         var pending = [root]
         var batch = Batch()
-        // 最初の画面を早く埋め、その後はまとめて一覧を更新する。
+        // Show the first images quickly, then send larger batches to reduce UI updates.
         var batchSize = 48
         var lastUpdate = ContinuousClock.now
         while let folder = pending.popLast() {

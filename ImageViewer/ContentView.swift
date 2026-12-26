@@ -51,7 +51,7 @@ struct ContentView: View {
             case .success(let folder):
                 root = folder
                 selection = folder
-                // 同じ場所を開き直した場合もツリーとサムネイルを更新する。
+                // Refresh the tree and thumbnails even when reopening the same folder.
                 revision += 1
             case .failure(let error):
                 openError = error.localizedDescription

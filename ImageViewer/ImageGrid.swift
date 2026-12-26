@@ -21,7 +21,7 @@ struct ImageGrid: View {
             .padding(.horizontal)
             .padding(.vertical, 10)
             Divider()
-            // 走査範囲の変更ごとにタスク・一覧・スクロール位置をまとめて切り替える。
+            // Reset the scan task, results, and scroll position when the scan scope changes.
             GridResults(folder: folder, recursive: recursive, thumbnailSize: $thumbnailSize)
                 .id(folder)
                 .id(recursive)

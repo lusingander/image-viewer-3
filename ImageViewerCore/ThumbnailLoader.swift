@@ -1,7 +1,7 @@
 import Foundation
 import ImageIO
 
-// 各ワーカーは一度に 1 枚だけデコードする。待機中に画面外に出た画像は読み込まない。
+// Each worker decodes one image at a time and skips requests canceled while waiting.
 private actor ThumbnailWorker {
     func decode(_ url: URL, pixels: Int) throws -> CGImage {
         try Task.checkCancellation()
@@ -13,7 +13,7 @@ private actor ThumbnailWorker {
                 kCGImageSourceThumbnailMaxPixelSize: pixels
             ]
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
-                // ファイルが移動された場合や、読み取り権限がない場合の原因を伝える。
+                // Surface missing-file and permission errors before reporting corrupt data.
                 try FileHandle(forReadingFrom: url).close()
                 throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: url])
             }

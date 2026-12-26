@@ -56,7 +56,7 @@ struct ThumbnailCell: View {
         }
     }
 
-    // スライダー操作中は近い解像度を共有する。
+    // Round up to 128-pixel increments to reuse thumbnails as the slider moves.
     private var pixelSize: Int {
         Int(ceil(size * displayScale / 128)) * 128
     }
