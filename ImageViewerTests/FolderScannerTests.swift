@@ -55,6 +55,22 @@ struct FolderScannerTests {
         }
     }
 
+    @Test func displayedFoldersStartAtTheSelectedRoot() async throws {
+        try await withFolder { root in
+            let selected = root.appending(path: "写真")
+            let nested = selected.appending(path: "旅行 2/夜")
+            try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+            for folder in [selected, nested] {
+                try Data().write(to: folder.appending(path: "同名.jpg"))
+            }
+            var folders: [String] = []
+            try await FolderScanner.scan(in: selected, recursive: true) { batch in
+                folders += batch.images.map(\.folderPath)
+            }
+            #expect(folders.sorted() == ["写真", "写真/旅行 2/夜"])
+        }
+    }
+
     @Test func missingFolderIsNotEmpty() async throws {
         try await withFolder { root in
             let empty = try await images(in: root, recursive: true)

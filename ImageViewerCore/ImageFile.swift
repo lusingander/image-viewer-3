@@ -3,19 +3,21 @@ import Foundation
 struct ImageFile: Identifiable, Sendable {
     let url: URL
     let name: String
+    let folderPath: String
     let created: Date?
 
     var id: URL { url }
 
-    init(url: URL, created: Date?) {
+    init(url: URL, folderPath: String, created: Date?) {
         self.url = url
         name = url.lastPathComponent
+        self.folderPath = folderPath
         self.created = created
     }
 }
 
 struct ImageSort: SortComparator {
-    enum Field: Hashable { case name, created }
+    enum Field: Hashable { case name, folder, created }
 
     let field: Field
     var order: SortOrder = .forward
@@ -31,6 +33,10 @@ struct ImageSort: SortComparator {
             }
         }
         let (a, b) = order == .forward ? (lhs, rhs) : (rhs, lhs)
+        if field == .folder, a.folderPath != b.folderPath {
+            let byFolder = a.folderPath.localizedStandardCompare(b.folderPath)
+            if byFolder != .orderedSame { return byFolder }
+        }
         let byName = a.name.localizedStandardCompare(b.name)
         if byName != .orderedSame { return byName }
         return a.url.path.compare(b.url.path, options: .literal)

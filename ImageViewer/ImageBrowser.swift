@@ -91,6 +91,9 @@ struct ImageBrowser: View {
                     Text("ファイル名（昇順）").tag(ImageSort(field: .name))
                     Text("ファイル名（降順）").tag(ImageSort(field: .name, order: .reverse))
                     Divider()
+                    Text("フォルダ（昇順）").tag(ImageSort(field: .folder))
+                    Text("フォルダ（降順）").tag(ImageSort(field: .folder, order: .reverse))
+                    Divider()
                     Text("作成日時（新しい順）").tag(ImageSort(field: .created, order: .reverse))
                     Text("作成日時（古い順）").tag(ImageSort(field: .created))
                 }
@@ -179,6 +182,14 @@ struct ImageBrowser: View {
                     .truncationMode(.middle)
                     .help(file.url.path)
             }
+            .width(min: 90, ideal: 240)
+            TableColumn("フォルダ", sortUsing: ImageSort(field: .folder)) { file in
+                Text(file.folderPath)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(file.url.deletingLastPathComponent().path)
+            }
+            .width(min: 90, ideal: 200)
             TableColumn("作成日時", sortUsing: ImageSort(field: .created)) { file in
                 if let created = file.created {
                     Text(created, format: .dateTime.year().month(.twoDigits).day().hour().minute().second())

@@ -6,7 +6,8 @@ struct ImageListTests {
     private let newest = ImageSort(field: .created, order: .reverse)
 
     private func file(_ path: String, _ seconds: Double? = nil) -> ImageFile {
-        ImageFile(url: URL(filePath: path), created: seconds.map(Date.init(timeIntervalSince1970:)))
+        ImageFile(url: URL(filePath: path), folderPath: (path as NSString).deletingLastPathComponent,
+                  created: seconds.map(Date.init(timeIntervalSince1970:)))
     }
 
     @Test func sortedBatchesAndDuplicateNames() async throws {
@@ -24,6 +25,18 @@ struct ImageListTests {
         #expect(sorted.position(of: b.id)?.next == a.id)
         #expect(sorted.position(of: ten.id)?.previous == nil)
         #expect(sorted.position(of: undated.id)?.next == nil)
+    }
+
+    @Test func folderOrderGroupsNestedFilesAndBreaksTiesByName() async throws {
+        let a = file("写真/旅行 2/夜/2.png")
+        let b = file("写真/旅行 2/夜/10.png")
+        let c = file("写真/旅行 10/夜/2.png")
+        let asc = ImageSort(field: .folder)
+        let first = try await ImageList().updating(with: [c, a], sort: asc)
+        let merged = try await first.updating(with: [b], sort: asc)
+        #expect(merged.files.map(\.id) == [a.id, b.id, c.id])
+        let reversed = try await merged.updating(sort: ImageSort(field: .folder, order: .reverse))
+        #expect(reversed.files.map(\.id) == [c.id, b.id, a.id])
     }
 
     @Test func selectionSurvivesInsertionsAndSortChanges() async throws {

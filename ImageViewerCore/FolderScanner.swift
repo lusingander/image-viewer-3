@@ -48,12 +48,13 @@ enum FolderScanner {
         in root: URL, recursive: Bool,
         receive: @MainActor @Sendable (Batch) async throws -> Void
     ) async throws {
-        var pending = [root]
+        // Build display paths during traversal, independent of absolute path aliases.
+        var pending = [(root, root.lastPathComponent)]
         var batch = Batch()
         // Show the first images quickly, then send larger batches to reduce UI updates.
         var batchSize = 48
         var lastUpdate = ContinuousClock.now
-        while let folder = pending.popLast() {
+        while let (folder, folderPath) = pending.popLast() {
             let contents: [URL]
             do {
                 contents = try entries(in: folder)
@@ -68,9 +69,12 @@ enum FolderScanner {
                     let values = try url.resourceValues(forKeys: keys)
                     guard values.isSymbolicLink != true, values.isPackage != true else { continue }
                     if values.isDirectory == true {
-                        if recursive { pending.append(url) }
+                        if recursive {
+                            let path = (folderPath as NSString).appendingPathComponent(url.lastPathComponent)
+                            pending.append((url, path))
+                        }
                     } else if values.isRegularFile == true, extensions.contains(url.pathExtension.lowercased()) {
-                        batch.images.append(ImageFile(url: url, created: values.creationDate))
+                        batch.images.append(ImageFile(url: url, folderPath: folderPath, created: values.creationDate))
                     }
                 } catch {
                     batch.record(error, at: url)
