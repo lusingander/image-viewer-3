@@ -16,6 +16,9 @@ struct ImageBrowser: View {
     @State private var loader = ThumbnailLoader()
     @State private var navigation = ImageNavigation()
     @State private var activeGrid: ThumbnailGridLayout?
+    @State private var gridPosition = ScrollPosition()
+    @State private var gridVisibleRect = CGRect.zero
+    @ScaledMetric(relativeTo: .callout) private var captionHeight = 18.0
     @State private var addingTag = false
     @State private var scanning = true
     @State private var scanError: String?
@@ -42,7 +45,7 @@ struct ImageBrowser: View {
                         .padding(10)
                         .background(.orange.opacity(0.1))
                 }
-                results(proxy)
+                results
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Divider()
                 TagEditor(image: displayed == nil ? navigation.selected : nil, adding: $addingTag)
@@ -120,7 +123,7 @@ struct ImageBrowser: View {
         .padding(.vertical, 10)
     }
 
-    @ViewBuilder private func results(_ proxy: ScrollViewProxy) -> some View {
+    @ViewBuilder private var results: some View {
         if let scanError {
             ContentUnavailableView("フォルダを読み込めません", systemImage: "folder.badge.questionmark",
                                    description: Text(scanError))
@@ -138,7 +141,8 @@ struct ImageBrowser: View {
                 case .grid:
                     GeometryReader { area in
                         let width = area.size.width - 2 * ThumbnailGridLayout.inset
-                        grid(ThumbnailGridLayout(width: width, thumbnailSize: settings.thumbnailSize), proxy)
+                        grid(ThumbnailGridLayout(width: width, thumbnailSize: settings.thumbnailSize,
+                                                 captionHeight: captionHeight))
                     }
                 case .list: table.focused($resultsFocused)
                 }
@@ -151,13 +155,14 @@ struct ImageBrowser: View {
         }
     }
 
-    private func grid(_ layout: ThumbnailGridLayout, _ proxy: ScrollViewProxy) -> some View {
+    private func grid(_ layout: ThumbnailGridLayout) -> some View {
         let column = GridItem(.flexible(minimum: 0), spacing: ThumbnailGridLayout.spacing)
         return ScrollView {
-            LazyVGrid(columns: Array(repeating: column, count: layout.columns), spacing: 18) {
+            LazyVGrid(columns: Array(repeating: column, count: layout.columns),
+                      spacing: ThumbnailGridLayout.rowSpacing) {
                 ForEach(list.files) { file in
-                    ThumbnailCell(url: file.url, size: settings.thumbnailSize, loader: loader)
-                        .padding(5)
+                    ThumbnailCell(url: file.url, layout: layout, loader: loader)
+                        .padding(ThumbnailGridLayout.cellPadding)
                         .background {
                             if navigation.selected == file.id {
                                 RoundedRectangle(cornerRadius: 10)
@@ -175,6 +180,12 @@ struct ImageBrowser: View {
             }
             .padding(ThumbnailGridLayout.inset)
         }
+        .scrollPosition($gridPosition)
+        .onScrollGeometryChange(for: CGRect.self) { $0.visibleRect } action: { old, new in
+            gridVisibleRect = new
+            // A resize may also change columns. Let the new layout handle that case.
+            if old.size != new.size, activeGrid == layout { revealGridSelection() }
+        }
         .focusable()
         .focusEffectDisabled()
         .focused($resultsFocused)
@@ -182,7 +193,7 @@ struct ImageBrowser: View {
         .onChange(of: layout, initial: true) {
             // Key repeats must read the latest layout even if the handler predates a resize.
             activeGrid = layout
-            if displayed == nil, let selected = navigation.selected { proxy.scrollTo(selected) }
+            revealGridSelection()
         }
         .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], phases: [.down, .repeat]) { key in
             guard displayed == nil, !addingTag, let activeGrid,
@@ -197,9 +208,17 @@ struct ImageBrowser: View {
             default: return .ignored
             }
             navigation.moveSelection(direction, in: activeGrid)
-            if let selected = navigation.selected { proxy.scrollTo(selected) }
+            revealGridSelection()
             return .handled
         }
+    }
+
+    private func revealGridSelection() {
+        guard displayed == nil, let activeGrid, let index = navigation.selectedIndex,
+              let offset = activeGrid.scrollOffset(for: index, visible: gridVisibleRect) else { return }
+        // Another key press can arrive before the scroll view reports its new offset.
+        gridVisibleRect.origin.y = offset
+        gridPosition.scrollTo(y: offset)
     }
 
     private var table: some View {

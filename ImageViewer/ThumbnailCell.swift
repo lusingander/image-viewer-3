@@ -2,7 +2,7 @@ import SwiftUI
 
 struct ThumbnailCell: View {
     let url: URL
-    let size: Double
+    let layout: ThumbnailGridLayout
     let loader: ThumbnailLoader
     @Environment(\.displayScale) private var displayScale
     @State private var visible = false
@@ -10,10 +10,10 @@ struct ThumbnailCell: View {
     @State private var failure: String?
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: ThumbnailGridLayout.captionSpacing) {
             RoundedRectangle(cornerRadius: 6)
                 .fill(.quaternary.opacity(0.5))
-                .frame(height: size)
+                .frame(height: layout.thumbnailSize)
                 .overlay {
                     if let image {
                         Image(decorative: image, scale: displayScale)
@@ -34,6 +34,7 @@ struct ThumbnailCell: View {
                 .font(.callout)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .frame(height: layout.captionHeight)
         }
         .help(failure.map { "\(url.path)\n\($0)" } ?? url.path)
         .onScrollVisibilityChange(threshold: 0.01) { visible = $0 }
@@ -58,6 +59,6 @@ struct ThumbnailCell: View {
 
     // Round up to 128-pixel increments to reuse thumbnails as the slider moves.
     private var pixelSize: Int {
-        Int(ceil(size * displayScale / 128)) * 128
+        Int(ceil(layout.thumbnailSize * displayScale / 128)) * 128
     }
 }

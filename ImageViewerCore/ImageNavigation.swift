@@ -4,10 +4,31 @@ import Observation
 struct ThumbnailGridLayout: Equatable {
     static let inset = 16.0
     static let spacing = 16.0
+    static let rowSpacing = 18.0
+    static let cellPadding = 5.0
+    static let captionSpacing = 6.0
     let columns: Int
+    let thumbnailSize: Double
+    let captionHeight: Double
 
-    init(width: Double, thumbnailSize: Double) {
+    init(width: Double, thumbnailSize: Double, captionHeight: Double = 18) {
         columns = max(1, Int((width + Self.spacing) / (thumbnailSize + Self.spacing)))
+        self.thumbnailSize = thumbnailSize
+        self.captionHeight = captionHeight.rounded(.up)
+    }
+
+    func scrollOffset(for index: Int, visible: CGRect) -> Double? {
+        guard visible.height > 0 else { return nil }
+        // All rows have the same height, including the filename and the selection border.
+        let height = thumbnailSize + Self.captionSpacing + captionHeight + 2 * Self.cellPadding
+        let top = Self.inset + Double(index / columns) * (height + Self.rowSpacing)
+        let bottom = top + height
+        // Keep the filename visible even if the viewport is shorter than a single row.
+        if height > visible.height || bottom > visible.maxY {
+            let y = bottom - visible.height
+            return y == visible.minY ? nil : y
+        }
+        return top < visible.minY ? top : nil
     }
 }
 
@@ -26,20 +47,20 @@ final class ImageNavigation {
         }
     }
 
+    var selectedIndex: Int? {
+        // Reuse the last index on key repeat, but recheck it after sorting, scanning or clicking.
+        if list.files.indices.contains(lastGridIndex), list.files[lastGridIndex].id == selected {
+            return lastGridIndex
+        }
+        return selected.flatMap { list.position(of: $0)?.index }
+    }
+
     func moveSelection(_ direction: GridDirection, in grid: ThumbnailGridLayout) {
         let files = list.files
         guard !files.isEmpty else { return }
 
-        // Reuse the last index on key repeat, but recheck it after sorting, scanning or clicking.
-        let index: Int?
-        if files.indices.contains(lastGridIndex), files[lastGridIndex].id == selected {
-            index = lastGridIndex
-        } else {
-            index = selected.flatMap { list.position(of: $0)?.index }
-        }
-
         var target = 0
-        if let index {
+        if let index = selectedIndex {
             switch direction {
             case .left: target = index - 1
             case .right: target = index + 1
