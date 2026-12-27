@@ -33,6 +33,25 @@ final class SQLiteConnection {
     }
 
     func strings(_ sql: String, _ values: [String] = []) throws -> [String] {
+        try query(sql, values) { try $0.text(0) }
+    }
+
+    struct Row {
+        fileprivate let statement: OpaquePointer
+
+        func integer(_ column: Int32) -> Int64 {
+            sqlite3_column_int64(statement, column)
+        }
+
+        func text(_ column: Int32) throws -> String {
+            guard let text = sqlite3_column_text(statement, column) else {
+                throw Failure(message: "データベースの文字列を読み込めません。")
+            }
+            return String(cString: text)
+        }
+    }
+
+    func query<T>(_ sql: String, _ values: [String] = [], read: (Row) throws -> T) throws -> [T] {
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK,
               let statement else { throw failure }
@@ -43,12 +62,11 @@ final class SQLiteConnection {
             guard sqlite3_bind_text(statement, Int32(index + 1), value, -1, transient) == SQLITE_OK
             else { throw failure }
         }
-        var rows: [String] = []
+        var rows: [T] = []
         while true {
             switch sqlite3_step(statement) {
             case SQLITE_ROW:
-                guard let text = sqlite3_column_text(statement, 0) else { throw failure }
-                rows.append(String(cString: text))
+                rows.append(try read(Row(statement: statement)))
             case SQLITE_DONE:
                 return rows
             default:

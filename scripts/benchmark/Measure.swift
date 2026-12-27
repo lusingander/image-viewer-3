@@ -78,8 +78,10 @@ struct Measure {
         guard matches.files.count == fixture.count / 10 else { throw Failure("ファイル名検索の件数が不正です。") }
 
         let store = AppDatabase(url: fixture.database)
+        let ids = try await store.tags(in: root, recursive: true).filter { ["A", "B"].contains($0.name) }.map(\.id)
+        guard ids.count == 2 else { throw Failure("計測用のタグがありません。") }
         let tagStart = ContinuousClock.now
-        let paths = try await store.paths(matchingAll: ["A", "B"], in: root, recursive: true)
+        let paths = try await store.paths(matchingAll: Set(ids), in: root, recursive: true)
         let query = elapsed(tagStart)
         let tagged = try await list.filtered(filename: "", paths: paths)
         let tags = elapsed(tagStart)

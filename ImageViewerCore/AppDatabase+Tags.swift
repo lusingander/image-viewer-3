@@ -11,43 +11,42 @@ extension AppDatabase {
         return ("images.path >= ?1 AND images.path < ?2 \(depth)", [prefix, upperBound])
     }
 
-    func tags(in folder: URL, recursive: Bool) throws -> [String] {
+    func tags(in folder: URL, recursive: Bool) throws -> [Tag] {
         // Stored paths can still contribute tags after a file is moved or deleted.
         let scope = scope(in: folder, recursive: recursive)
-        return try connection().strings("""
-            SELECT DISTINCT tags.name FROM images
+        return try connection().query("""
+            SELECT DISTINCT tags.id, tags.name FROM images
             JOIN image_tags ON images.id = image_tags.image_id
             JOIN tags ON image_tags.tag_id = tags.id
             WHERE \(scope.predicate)
-            """, scope.values).sorted(by: Self.byName)
+            """, scope.values, read: Self.readTag).sorted(by: Tag.byName)
     }
 
-    func paths(matchingAll names: Set<String>, in folder: URL, recursive: Bool) throws -> Set<String> {
-        guard !names.isEmpty else { return [] }
+    func paths(matchingAll ids: Set<Tag.ID>, in folder: URL, recursive: Bool) throws -> Set<String> {
+        guard !ids.isEmpty else { return [] }
         let scope = scope(in: folder, recursive: recursive)
-        let placeholders = Array(repeating: "?", count: names.count).joined(separator: ",")
+        let placeholders = Array(repeating: "?", count: ids.count).joined(separator: ",")
         // Each image/tag pair occurs at most once, so the count tests all selected tags.
         return try Set(connection().strings("""
             SELECT images.path FROM images
             JOIN image_tags ON images.id = image_tags.image_id
-            JOIN tags ON image_tags.tag_id = tags.id
-            WHERE \(scope.predicate) AND tags.name IN (\(placeholders))
+            WHERE \(scope.predicate) AND image_tags.tag_id IN (\(placeholders))
             GROUP BY images.id
-            HAVING COUNT(*) = \(names.count)
-            """, scope.values + names))
+            HAVING COUNT(*) = \(ids.count)
+            """, scope.values + ids.map(String.init)))
     }
 
-    func tags(for image: URL) throws -> [String] {
-        try connection().strings("""
-            SELECT tags.name FROM images
+    func tags(for image: URL) throws -> [Tag] {
+        try connection().query("""
+            SELECT tags.id, tags.name FROM images
             JOIN image_tags ON images.id = image_tags.image_id
             JOIN tags ON image_tags.tag_id = tags.id
             WHERE images.path = ?
-            """, [image.path]).sorted(by: Self.byName)
+            """, [image.path], read: Self.readTag).sorted(by: Tag.byName)
     }
 
-    private static func byName(_ a: String, _ b: String) -> Bool {
-        a.localizedStandardCompare(b) == .orderedAscending
+    private static func readTag(_ row: SQLiteConnection.Row) throws -> Tag {
+        Tag(id: row.integer(0), name: try row.text(1))
     }
 
     func attach(_ input: String, to image: URL) throws {
@@ -66,11 +65,11 @@ extension AppDatabase {
         }
     }
 
-    func detach(_ name: String, from image: URL) throws {
+    func detach(_ tag: Tag, from image: URL) throws {
         try connection().execute("""
             DELETE FROM image_tags
             WHERE image_id = (SELECT id FROM images WHERE path = ?)
-              AND tag_id = (SELECT id FROM tags WHERE name = ?)
-            """, [image.path, name])
+              AND tag_id = (SELECT id FROM tags WHERE id = ? AND name = ?)
+            """, [image.path, String(tag.id), tag.name])
     }
 }

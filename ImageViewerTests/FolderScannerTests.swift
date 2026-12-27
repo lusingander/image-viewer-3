@@ -86,13 +86,15 @@ struct FolderScannerTests {
                 list = try await list.updating(with: batch.images, sort: sort)
             }
             #expect(list.files.count == 3)
-            let paths = try await store.paths(matchingAll: ["夜", "空"], in: root, recursive: true)
+            let tags = try await store.tags(for: tagged)
+            let ids = Set(tags.map(\.id))
+            let paths = try await store.paths(matchingAll: ids, in: root, recursive: true)
             let result = try await list.filtered(filename: ".PNG", paths: paths)
             #expect(result.files.map(\.url.path) == [tagged.path])
             #expect(result.sort == sort)
 
-            try await store.detach("空", from: tagged)
-            let empty = try await store.paths(matchingAll: ["夜", "空"], in: root, recursive: true)
+            try await store.detach(try #require(tags.first { $0.name == "空" }), from: tagged)
+            let empty = try await store.paths(matchingAll: ids, in: root, recursive: true)
             let cleared = try await list.filtered(filename: "", paths: empty)
             #expect(cleared.files.isEmpty)
             #expect(cleared.sort == sort)

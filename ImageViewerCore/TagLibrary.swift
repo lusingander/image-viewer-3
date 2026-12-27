@@ -10,16 +10,16 @@ final class TagLibrary {
         self.database = database
     }
 
-    func tags(in folder: URL, recursive: Bool) async throws -> [String] {
+    func tags(in folder: URL, recursive: Bool) async throws -> [Tag] {
         try await database.tags(in: folder, recursive: recursive)
     }
 
-    func tags(for image: URL) async throws -> [String] {
+    func tags(for image: URL) async throws -> [Tag] {
         try await database.tags(for: image)
     }
 
-    func paths(matchingAll names: Set<String>, in folder: URL, recursive: Bool) async throws -> Set<String> {
-        try await database.paths(matchingAll: names, in: folder, recursive: recursive)
+    func paths(matchingAll ids: Set<Tag.ID>, in folder: URL, recursive: Bool) async throws -> Set<String> {
+        try await database.paths(matchingAll: ids, in: folder, recursive: recursive)
     }
 
     func attach(_ input: String, to image: URL) async throws {
@@ -27,8 +27,8 @@ final class TagLibrary {
         revision += 1
     }
 
-    func detach(_ name: String, from image: URL) async throws {
-        try await database.detach(name, from: image)
+    func detach(_ tag: Tag, from image: URL) async throws {
+        try await database.detach(tag, from: image)
         revision += 1
     }
 }
@@ -44,28 +44,28 @@ final class FolderTags {
     }
 
     private var current: Request?
-    private(set) var names: [String]?
+    private(set) var items: [Tag]?
     private(set) var loadError: String?
     var retry = 0
 
     func load(_ request: Request, from library: TagLibrary) async {
         guard !Task.isCancelled else { return }
         if current?.folder != request.folder || current?.recursive != request.recursive {
-            names = nil
+            items = nil
         }
         current = request
         loadError = nil
         guard let folder = request.folder else {
-            names = []
+            items = []
             return
         }
         do {
             let result = try await library.tags(in: folder, recursive: request.recursive)
             guard !Task.isCancelled, current == request else { return }
-            names = result
+            items = result
         } catch {
             guard !Task.isCancelled, current == request else { return }
-            names = nil
+            items = nil
             loadError = error.localizedDescription
         }
     }

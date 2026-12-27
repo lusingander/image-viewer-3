@@ -16,7 +16,7 @@ struct ImageBrowser: View {
 
     private var tagQuery: TagMatches.Query? {
         guard !filter.tags.isEmpty else { return nil }
-        return TagMatches.Query(tags: filter.tags, revision: library.revision, retry: folderTags.retry)
+        return TagMatches.Query(tags: Set(filter.tags.keys), revision: library.revision, retry: folderTags.retry)
     }
 
     private var search: ImageBrowserModel.Search? {

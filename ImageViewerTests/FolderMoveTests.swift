@@ -24,9 +24,9 @@ struct FolderMoveTests {
             try await store.attach("C", to: neighbor)
             try move(SQLiteConnection(url: url), from: old, to: new)
             #expect(try await store.tags(for: old.appending(path: "a.jpg")).isEmpty)
-            #expect(try await store.tags(for: new.appending(path: "a.jpg")) == ["A"])
-            #expect(try await store.tags(for: new.appending(path: "夜/写真/b.jpg")) == ["B"])
-            #expect(try await store.tags(for: neighbor) == ["C"])
+            #expect(try await store.tags(for: new.appending(path: "a.jpg")).map(\.name) == ["A"])
+            #expect(try await store.tags(for: new.appending(path: "夜/写真/b.jpg")).map(\.name) == ["B"])
+            #expect(try await store.tags(for: neighbor).map(\.name) == ["C"])
         }
     }
 
@@ -43,10 +43,10 @@ struct FolderMoveTests {
             }
             // A new transaction must be possible on the same connection.
             try db.transaction {}
-            #expect(try await store.tags(for: old.appending(path: "a.jpg")) == ["A"])
-            #expect(try await store.tags(for: old.appending(path: "b.jpg")) == ["B"])
+            #expect(try await store.tags(for: old.appending(path: "a.jpg")).map(\.name) == ["A"])
+            #expect(try await store.tags(for: old.appending(path: "b.jpg")).map(\.name) == ["B"])
             #expect(try await store.tags(for: new.appending(path: "a.jpg")).isEmpty)
-            #expect(try await store.tags(for: new.appending(path: "b.jpg")) == ["C"])
+            #expect(try await store.tags(for: new.appending(path: "b.jpg")).map(\.name) == ["C"])
         }
     }
 }

@@ -1,21 +1,22 @@
 import SwiftUI
 
 struct TagSidebar: View {
-    @Binding var selection: Set<String>
+    @Binding var selection: [Tag.ID: Tag]
     @Environment(FolderTags.self) private var tags
     @Environment(\.defaultMinListRowHeight) private var rowHeight
-    @State private var hovered: String?
+    @State private var hovered: Tag.ID?
 
     // Keep an active condition removable even after its last image loses the tag.
-    private var names: [String] {
-        let available = tags.names ?? []
-        let missing = selection.subtracting(available)
-        guard !missing.isEmpty else { return available }
-        return (available + missing).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    private var rows: [Tag] {
+        let available = tags.items ?? []
+        guard !selection.isEmpty else { return available }
+        let visible = Set(available.map(\.id))
+        let missing = selection.values.filter { !visible.contains($0.id) }
+        return missing.isEmpty ? available : (available + missing).sorted(by: Tag.byName)
     }
 
     var body: some View {
-        let empty = tags.names?.isEmpty == true && selection.isEmpty
+        let empty = tags.items?.isEmpty == true && selection.isEmpty
         VStack(spacing: 0) {
             header
             if !empty {
@@ -28,11 +29,11 @@ struct TagSidebar: View {
                                 Button("再読み込み") { tags.retry += 1 }
                             }
                             .padding(.bottom, 6)
-                        } else if tags.names == nil {
+                        } else if tags.items == nil {
                             ProgressView().controlSize(.small)
                         }
-                        ForEach(names, id: \.self) { name in
-                            row(name)
+                        ForEach(rows) { tag in
+                            row(tag)
                         }
                     }
                     .padding(.horizontal, 9)
@@ -64,12 +65,11 @@ struct TagSidebar: View {
         .frame(height: rowHeight)
     }
 
-    private func row(_ name: String) -> some View {
+    private func row(_ tag: Tag) -> some View {
         let checked = Binding(
-            get: { selection.contains(name) },
+            get: { selection[tag.id] != nil },
             set: { enabled in
-                if enabled { selection.insert(name) }
-                else { selection.remove(name) }
+                selection[tag.id] = enabled ? tag : nil
             }
         )
         return Button {
@@ -81,7 +81,7 @@ struct TagSidebar: View {
                     .foregroundStyle(checked.wrappedValue ? Color.accentColor : .secondary)
                     .frame(width: 20)
                     .padding(.leading, 12)
-                Text(name).lineLimit(1)
+                Text(tag.name).lineLimit(1)
                 Spacer(minLength: 0)
                 if checked.wrappedValue {
                     Image(systemName: "checkmark")
@@ -90,15 +90,15 @@ struct TagSidebar: View {
                 }
             }
             .frame(minHeight: rowHeight)
-            .background(hovered == name ? Color.primary.opacity(0.07) : .clear,
+            .background(hovered == tag.id ? Color.primary.opacity(0.07) : .clear,
                         in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(name)
-        .onHover { inside in hovered = inside ? name : nil }
+        .help(tag.name)
+        .onHover { inside in hovered = inside ? tag.id : nil }
         .accessibilityRepresentation {
-            Toggle(name, isOn: checked).toggleStyle(.checkbox)
+            Toggle(tag.name, isOn: checked).toggleStyle(.checkbox)
         }
     }
 }

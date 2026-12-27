@@ -3,7 +3,7 @@ import Observation
 
 struct ImageFilter: Equatable {
     var filename = ""
-    var tags: Set<String> = []
+    var tags: [Tag.ID: Tag] = [:]
 
     var isActive: Bool { !filename.isEmpty || !tags.isEmpty }
 }
@@ -13,7 +13,7 @@ struct ImageFilter: Equatable {
 @MainActor @Observable
 final class TagMatches {
     struct Query: Equatable {
-        let tags: Set<String>
+        let tags: Set<Tag.ID>
         let revision: Int
         let retry: Int
     }

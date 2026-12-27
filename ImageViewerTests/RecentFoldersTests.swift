@@ -53,7 +53,7 @@ struct RecentFoldersTests {
             #expect(history.revision > revision)
             #expect(try await AppDatabase(url: url).recentFolders().isEmpty)
             #expect(tags.revision == 0)
-            #expect(try await tags.tags(for: image) == ["旅行"])
+            #expect(try await tags.tags(for: image).map(\.name) == ["旅行"])
         }
     }
 

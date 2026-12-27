@@ -24,7 +24,7 @@ struct TagEditor: View {
     @Environment(FolderTags.self) private var folderTags
     @Environment(TagEdits.self) private var edits
     @State private var loadedImage: URL?
-    @State private var attached: [String]?
+    @State private var attached: [Tag]?
     @State private var loadError: String?
     @State private var retry = 0
 
@@ -55,8 +55,8 @@ struct TagEditor: View {
             } else if let image, let tags, !tags.isEmpty {
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
-                        ForEach(tags, id: \.self) { name in
-                            chip(name, for: image)
+                        ForEach(tags) { tag in
+                            chip(tag, for: image)
                         }
                     }
                 }
@@ -67,10 +67,10 @@ struct TagEditor: View {
             Button("タグを追加", systemImage: "plus") { adding = true }
                 .labelStyle(.iconOnly)
                 .help("タグを追加")
-                .disabled(tags == nil || folderTags.names == nil)
+                .disabled(tags == nil || folderTags.items == nil)
                 .popover(isPresented: $adding) {
-                    if let image, let tags, let names = folderTags.names {
-                        TagPicker(names: names, attached: Set(tags)) { name in
+                    if let image, let tags, let candidates = folderTags.items {
+                        TagPicker(candidates: candidates, attached: Set(tags.map(\.name))) { name in
                             adding = false
                             edits.save(for: image) { [library, image] in
                                 try await library.attach(name, to: image)
@@ -85,18 +85,18 @@ struct TagEditor: View {
         .background(.bar)
         .onChange(of: image) { adding = false }
         .task(id: Request(image: image, revision: library.revision,
-                          retry: retry, ready: folderTags.names != nil)) {
+                          retry: retry, ready: folderTags.items != nil)) {
             guard let image else {
                 loadedImage = nil
                 attached = nil
                 loadError = nil
                 return
             }
-            guard folderTags.names != nil else { return }
+            guard folderTags.items != nil else { return }
             do {
-                let names = try await library.tags(for: image)
+                let result = try await library.tags(for: image)
                 guard !Task.isCancelled else { return }
-                attached = names
+                attached = result
                 loadError = nil
             } catch {
                 guard !Task.isCancelled else { return }
@@ -107,23 +107,23 @@ struct TagEditor: View {
         }
     }
 
-    private func chip(_ name: String, for image: URL) -> some View {
+    private func chip(_ tag: Tag, for image: URL) -> some View {
         HStack(spacing: 5) {
-            Text(name)
+            Text(tag.name)
                 .lineLimit(1)
                 .frame(maxWidth: 200)
-                .help(name)
+                .help(tag.name)
             Button {
                 edits.save(for: image) { [library, image] in
-                    try await library.detach(name, from: image)
+                    try await library.detach(tag, from: image)
                 }
             } label: {
                 Image(systemName: "xmark.circle.fill")
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .accessibilityLabel("「\(name)」を外す")
-            .help("この画像から「\(name)」を外す")
+            .accessibilityLabel("「\(tag.name)」を外す")
+            .help("この画像から「\(tag.name)」を外す")
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
@@ -132,7 +132,7 @@ struct TagEditor: View {
 }
 
 private struct TagPicker: View {
-    let names: [String]
+    let candidates: [Tag]
     let attached: Set<String>
     let add: (String) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -158,29 +158,29 @@ private struct TagPicker: View {
                 Button("追加", action: submit)
                     .disabled(newName == nil)
             }
-            if !names.isEmpty {
+            if !candidates.isEmpty {
                 Divider()
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 4) {
-                        ForEach(names, id: \.self) { tag in
+                        ForEach(candidates) { tag in
                             Button {
-                                add(tag)
+                                add(tag.name)
                             } label: {
                                 HStack {
-                                    Text(tag).lineLimit(1)
+                                    Text(tag.name).lineLimit(1)
                                     Spacer()
-                                    if attached.contains(tag) { Image(systemName: "checkmark") }
+                                    if attached.contains(tag.name) { Image(systemName: "checkmark") }
                                 }
                                 .padding(.vertical, 3)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.borderless)
-                            .disabled(attached.contains(tag))
-                            .help(tag)
+                            .disabled(attached.contains(tag.name))
+                            .help(tag.name)
                         }
                     }
                 }
-                .frame(height: min(CGFloat(names.count) * 28, 200))
+                .frame(height: min(CGFloat(candidates.count) * 28, 200))
             }
         }
         .padding()

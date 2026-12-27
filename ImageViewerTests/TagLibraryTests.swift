@@ -10,7 +10,8 @@ struct TagLibraryTests {
             let library = TagLibrary(database: AppDatabase(url: url))
             let matches = TagMatches()
             try await library.attach("風景", to: image)
-            let query = TagMatches.Query(tags: ["風景"], revision: library.revision, retry: 0)
+            let tag = try #require(try await library.tags(for: image).first)
+            let query = TagMatches.Query(tags: [tag.id], revision: library.revision, retry: 0)
             let db = try SQLiteConnection(url: url)
             try db.execute("BEGIN EXCLUSIVE")
             await matches.load(query, in: folder, recursive: true, from: library)
@@ -24,7 +25,7 @@ struct TagLibraryTests {
             #expect(matches.loadError == nil)
             #expect(matches.ready(for: retry))
             #expect(matches.paths == [image.path])
-            try await library.detach("風景", from: image)
+            try await library.detach(tag, from: image)
             let updated = TagMatches.Query(tags: query.tags, revision: library.revision, retry: 1)
             #expect(!matches.ready(for: updated))
             await matches.load(updated, in: folder, recursive: true, from: library)
@@ -49,18 +50,18 @@ struct TagLibraryTests {
             try await library.attach("B", to: image)
             await first.load(request(root), from: library)
             await second.load(request(child), from: library)
-            #expect(first.names == ["A"])
-            #expect(second.names == ["B"])
+            #expect(first.items?.map(\.name) == ["A"])
+            #expect(second.items?.map(\.name) == ["B"])
             await first.load(request(root, recursive: true), from: library)
-            #expect(first.names == ["A", "B"])
-            #expect(second.names == ["B"])
-            try await library.detach("B", from: image)
+            #expect(first.items?.map(\.name) == ["A", "B"])
+            #expect(second.items?.map(\.name) == ["B"])
+            try await library.detach(try #require(second.items?.first), from: image)
             await first.load(request(root, recursive: true), from: library)
             await second.load(request(child), from: library)
-            #expect(first.names == ["A"])
-            #expect(second.names == [])
+            #expect(first.items?.map(\.name) == ["A"])
+            #expect(second.items?.map(\.name) == [])
             await first.load(request(nil), from: library)
-            #expect(first.names == [])
+            #expect(first.items?.map(\.name) == [])
         }
     }
 
@@ -74,12 +75,12 @@ struct TagLibraryTests {
             let request = FolderTags.Request(folder: url.deletingLastPathComponent(), recursive: true,
                                              revision: library.revision, retry: 0)
             await tags.load(request, from: library)
-            #expect(tags.names == nil)
+            #expect(tags.items == nil)
             #expect(tags.loadError != nil)
             try db.execute("ROLLBACK")
             await tags.load(request, from: library)
             #expect(tags.loadError == nil)
-            #expect(tags.names == ["旅行"])
+            #expect(tags.items?.map(\.name) == ["旅行"])
         }
     }
 
@@ -92,6 +93,7 @@ struct TagLibraryTests {
             let beforeAttach = library.revision
             try await library.attach(" 旅行 ", to: image)
             let revision = library.revision
+            let tag = try #require(try await library.tags(for: image).first)
             #expect(revision > beforeAttach)
             let db = try SQLiteConnection(url: url)
             try db.execute("""
@@ -99,12 +101,12 @@ struct TagLibraryTests {
                 BEGIN SELECT RAISE(ABORT, 'delete failed'); END
                 """)
             await #expect(throws: SQLiteConnection.Failure.self) {
-                try await library.detach("旅行", from: image)
+                try await library.detach(tag, from: image)
             }
             #expect(library.revision == revision)
-            #expect(try await library.tags(for: image) == ["旅行"])
+            #expect(try await library.tags(for: image).map(\.name) == ["旅行"])
             try db.execute("DROP TRIGGER fail")
-            try await library.detach("旅行", from: image)
+            try await library.detach(tag, from: image)
             #expect(library.revision > revision)
             #expect(try await library.tags(for: image).isEmpty)
             #expect(try await library.tags(in: folder, recursive: true).isEmpty)
