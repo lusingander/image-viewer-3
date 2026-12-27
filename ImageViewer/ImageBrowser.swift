@@ -203,14 +203,37 @@ struct ImageBrowser: View {
             .fixedSize()
             .help("並び順")
 
-            Toggle("サブフォルダを含める", systemImage: settings.recursive ? "flowchart.fill" : "flowchart",
-                   isOn: $settings.recursive)
-                .labelStyle(.iconOnly)
-                .toggleStyle(.button)
-                .fixedSize()
-                .help(settings.recursive ? "サブフォルダを含める（オン）" : "サブフォルダを含める（オフ）")
+            Toggle(isOn: $settings.recursive) {
+                folderScopeIcon
+                    .accessibilityLabel("サブフォルダを含める")
+            }
+            .toggleStyle(.button)
+            .fixedSize()
+            .help(settings.recursive ? "サブフォルダを含める（オン）" : "サブフォルダを含める（オフ）")
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private var folderScopeIcon: some View {
+        ZStack {
+            if settings.recursive {
+                let folder = Image(systemName: "folder.fill")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 11, height: 8)
+                folder.offset(x: -5, y: -4.5)
+                folder.offset(x: 5, y: 4.5)
+                Path { path in
+                    path.move(to: CGPoint(x: 4, y: 9.5))
+                    path.addLine(to: CGPoint(x: 4, y: 13))
+                    path.addLine(to: CGPoint(x: 8, y: 13))
+                }
+                .stroke(style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round))
+            } else {
+                Image(systemName: "folder")
+            }
+        }
+        .frame(width: 21, height: 17)
     }
 
     @ViewBuilder private var results: some View {
