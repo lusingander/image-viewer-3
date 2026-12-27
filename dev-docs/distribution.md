@@ -38,6 +38,8 @@ scripts/package.sh
 2. `ditto` でアプリを ZIP にまとめ、一時フォルダに展開して `scripts/verify-package.sh` で再検証する。
 3. 成功すると実行結果の **Artifacts** から `ImageViewer-macOS-arm64.zip` をダウンロードできる。保存期間は 30 日。ZIP を展開して `ImageViewer.app` を使用する。
 
+**確認結果**　ユーザーが GitHub Actions で手動ビルドを実行し、Artifact からダウンロードした ZIP を展開して `ImageViewer.app` を起動できることを確認した。
+
 署名と公証の方針はローカルビルドと同じ。公開リポジトリの Artifact は GitHub にログインしてリポジトリを読める人もダウンロードできる。[GitHub の Artifact ダウンロード手順](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
 
 ### アクションの更新
