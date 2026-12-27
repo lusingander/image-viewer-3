@@ -51,6 +51,17 @@ struct TagStoreTests {
         }
     }
 
+    @Test func equivalentTagNamesShareOneNFCRecord() async throws {
+        try await withTestDatabase { store, url in
+            let image = url.appendingPathExtension("jpg")
+            try await store.attach("カ\u{3099}ラス", to: image)
+            try await store.attach("ガラス", to: image)
+            let tags = try await store.tags(for: image)
+            // Swift strings compare equal across canonical forms. Check the stored bytes too.
+            #expect(tags.map { Array($0.utf8) } == [Array("ガラス".utf8)])
+        }
+    }
+
     @Test func failedAttachmentRollsBackImageAndTag() async throws {
         try await withTestDatabase { store, url in
             _ = try await store.allTags()
@@ -59,9 +70,12 @@ struct TagStoreTests {
                 CREATE TRIGGER fail BEFORE INSERT ON image_tags
                 BEGIN SELECT RAISE(ABORT, 'save failed'); END
                 """)
+            let library = TagLibrary(database: store)
+            let revision = library.revision
             await #expect(throws: SQLiteConnection.Failure.self) {
-                try await store.attach("test", to: url.appendingPathExtension("jpg"))
+                try await library.attach("test", to: url.appendingPathExtension("jpg"))
             }
+            #expect(library.revision == revision)
             #expect(try db.strings("SELECT path FROM images").isEmpty)
             #expect(try await store.allTags().isEmpty)
         }
@@ -210,8 +224,10 @@ struct TagStoreTests {
             let image = folder.appending(path: "a.jpg")
             let library = TagLibrary(database: AppDatabase(url: url))
             try #require(try await library.tags(in: folder, recursive: true).isEmpty)
+            let beforeAttach = library.revision
             try await library.attach(" 旅行 ", to: image)
             let revision = library.revision
+            #expect(revision > beforeAttach)
             let db = try SQLiteConnection(url: url)
             try db.execute("""
                 CREATE TRIGGER fail BEFORE DELETE ON image_tags

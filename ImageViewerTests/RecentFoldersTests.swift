@@ -12,7 +12,9 @@ struct RecentFoldersTests {
             }
             #expect(try await history.entries().isEmpty)
             for folder in folders { try await history.record(folder) }
+            let beforeReopen = history.revision
             try await history.record(folders[2])
+            #expect(history.revision > beforeReopen)
 
             let reopened = RecentFolders(database: AppDatabase(url: url))
             let entries = try await reopened.entries()
@@ -43,8 +45,10 @@ struct RecentFoldersTests {
             let history = RecentFolders(database: reopened)
             let tags = TagLibrary(database: reopened)
             #expect(try await history.entries().isEmpty)
+            let beforeRecord = history.revision
             try await history.record(folder)
             let revision = history.revision
+            #expect(revision > beforeRecord)
             try await history.clear()
             #expect(history.revision > revision)
             #expect(try await AppDatabase(url: url).recentFolders().isEmpty)
