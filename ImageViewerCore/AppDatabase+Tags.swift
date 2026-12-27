@@ -50,13 +50,8 @@ extension AppDatabase {
         a.localizedStandardCompare(b) == .orderedAscending
     }
 
-    static func normalizedTagName(_ input: String) -> String {
-        input.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
-    }
-
     func attach(_ input: String, to image: URL) throws {
-        let name = Self.normalizedTagName(input)
-        guard !name.isEmpty, !name.utf8.contains(0) else {
+        guard let name = normalizedTagName(input) else {
             throw SQLiteConnection.Failure(message: "有効なタグ名を入力してください。")
         }
         let db = try connection()

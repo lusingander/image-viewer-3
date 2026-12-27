@@ -44,30 +44,9 @@ struct ContentView: View {
                 openError = error.localizedDescription
             }
         }
-        .alert("フォルダを開けません", isPresented: Binding(
-            get: { openError != nil },
-            set: { if !$0 { openError = nil } }
-        )) {
-            Button("閉じる", role: .cancel) {}
-        } message: {
-            Text(openError ?? "")
-        }
-        .alert("履歴を保存できません", isPresented: Binding(
-            get: { historyError != nil },
-            set: { if !$0 { historyError = nil } }
-        )) {
-            Button("閉じる", role: .cancel) {}
-        } message: {
-            Text(historyError ?? "")
-        }
-        .alert("タグを保存できません", isPresented: Binding(
-            get: { tagEdits.failure != nil },
-            set: { if !$0 { tagEdits.failure = nil } }
-        )) {
-            Button("閉じる", role: .cancel) {}
-        } message: {
-            Text(tagEdits.failure ?? "")
-        }
+        .errorAlert("フォルダを開けません", message: $openError)
+        .errorAlert("履歴を保存できません", message: $historyError)
+        .errorAlert("タグを保存できません", message: $tagEdits.failure)
     }
 
     private func browser(root: URL) -> some View {
@@ -125,6 +104,19 @@ struct ContentView: View {
             try await recentFolders.record(folder)
         } catch {
             historyError = error.localizedDescription
+        }
+    }
+}
+
+private extension View {
+    func errorAlert(_ title: LocalizedStringKey, message: Binding<String?>) -> some View {
+        alert(title, isPresented: Binding(
+            get: { message.wrappedValue != nil },
+            set: { if !$0 { message.wrappedValue = nil } }
+        ), presenting: message.wrappedValue) { _ in
+            Button("閉じる", role: .cancel) {}
+        } message: { detail in
+            Text(detail)
         }
     }
 }

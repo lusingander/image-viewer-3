@@ -11,7 +11,7 @@ mkdir -p build/benchmark
 tool=build/benchmark/measure
 xcrun swiftc -swift-version 6 -target arm64-apple-macosx27.0 -O -whole-module-optimization \
     -module-cache-path build/SwiftModuleCache \
-    ImageViewerCore/{FolderScanner,ImageFile,SQLiteConnection,AppDatabase,AppDatabase+Tags}.swift \
+    ImageViewerCore/{FolderScanner,ImageFile,SQLiteConnection,TagName,AppDatabase,AppDatabase+Tags}.swift \
     scripts/benchmark/*.swift -o "$tool"
 
 if [[ $1 == generate ]]; then

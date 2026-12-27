@@ -139,8 +139,14 @@ private struct TagPicker: View {
     @FocusState private var focused: Bool
     @State private var input = ""
 
-    private var name: String { AppDatabase.normalizedTagName(input) }
-    private var canAdd: Bool { !name.isEmpty && !attached.contains(name) }
+    private var newName: String? {
+        guard let name = normalizedTagName(input), !attached.contains(name) else { return nil }
+        return name
+    }
+
+    private func submit() {
+        if let newName { add(newName) }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -148,9 +154,9 @@ private struct TagPicker: View {
             HStack {
                 TextField("タグ名", text: $input)
                     .focused($focused)
-                    .onSubmit { if canAdd { add(name) } }
-                Button("追加") { add(name) }
-                    .disabled(!canAdd)
+                    .onSubmit(submit)
+                Button("追加", action: submit)
+                    .disabled(newName == nil)
             }
             if !names.isEmpty {
                 Divider()

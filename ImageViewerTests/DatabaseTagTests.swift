@@ -36,11 +36,13 @@ struct DatabaseTagTests {
         }
     }
 
-    @Test func trimsNamesRejectsBlanksAndPreservesCase() async throws {
+    @Test func trimsNamesRejectsInvalidInputAndPreservesCase() async throws {
         try await withTestDatabase { store, url in
             let image = url.appendingPathExtension("jpg")
-            await #expect(throws: SQLiteConnection.Failure.self) {
-                try await store.attach(" \t　\n", to: image)
+            for invalid in [" \t　\n", "Photo\0graph"] {
+                await #expect(throws: SQLiteConnection.Failure.self) {
+                    try await store.attach(invalid, to: image)
+                }
             }
             try await store.attach("　Photo\n", to: image)
             try await store.attach("Photo", to: image)
