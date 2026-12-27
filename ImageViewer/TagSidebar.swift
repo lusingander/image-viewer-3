@@ -3,6 +3,7 @@ import SwiftUI
 struct TagSidebar: View {
     @Binding var selection: Set<String>
     @Environment(FolderTags.self) private var tags
+    @Environment(\.defaultMinListRowHeight) private var rowHeight
     @State private var hovered: String?
 
     // Keep an active condition removable even after its last image loses the tag.
@@ -18,24 +19,28 @@ struct TagSidebar: View {
         VStack(spacing: 0) {
             header
             if !empty {
-                List {
-                    if let error = tags.loadError {
-                        Label("タグを読み込めません", systemImage: "exclamationmark.triangle")
-                        Text(error).font(.caption).textSelection(.enabled)
-                        Button("再読み込み") { tags.retry += 1 }
-                    } else if tags.names == nil {
-                        ProgressView().controlSize(.small)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if let error = tags.loadError {
+                            VStack(alignment: .leading) {
+                                Label("タグを読み込めません", systemImage: "exclamationmark.triangle")
+                                Text(error).font(.caption).textSelection(.enabled)
+                                Button("再読み込み") { tags.retry += 1 }
+                            }
+                            .padding(.bottom, 6)
+                        } else if tags.names == nil {
+                            ProgressView().controlSize(.small)
+                        }
+                        ForEach(names, id: \.self) { name in
+                            row(name)
+                        }
                     }
-                    ForEach(names, id: \.self) { name in
-                        row(name)
-                    }
+                    .padding(.horizontal, 9)
                 }
-                .listStyle(.sidebar)
-                .contentMargins(.top, 0, for: .scrollContent)
             }
         }
-        .frame(minHeight: empty ? 32 : 90, idealHeight: empty ? 32 : 200,
-               maxHeight: empty ? 32 : .infinity)
+        .frame(minHeight: empty ? rowHeight : 90, idealHeight: empty ? rowHeight : 200,
+               maxHeight: empty ? rowHeight : .infinity)
     }
 
     private var header: some View {
@@ -56,7 +61,7 @@ struct TagSidebar: View {
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .padding(.horizontal, 10)
-        .frame(height: 32)
+        .frame(height: rowHeight)
     }
 
     private func row(_ name: String) -> some View {
@@ -84,7 +89,7 @@ struct TagSidebar: View {
                         .foregroundStyle(Color.accentColor)
                 }
             }
-            .frame(minHeight: 30)
+            .frame(minHeight: rowHeight)
             .background(hovered == name ? Color.primary.opacity(0.07) : .clear,
                         in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())

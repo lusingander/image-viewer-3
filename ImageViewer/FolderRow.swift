@@ -13,7 +13,9 @@ struct FolderRow: View {
 
     var body: some View {
         if children?.isEmpty == true {
-            label.tag(folder)
+            label
+                .tag(folder)
+                .listRowInsets(.vertical, 0)
         } else {
             DisclosureGroup(isExpanded: $expanded) {
                 if let children {
@@ -38,6 +40,7 @@ struct FolderRow: View {
                 label
             }
             .tag(folder)
+            .listRowInsets(.vertical, 0)
         }
     }
 

@@ -83,6 +83,7 @@ struct ContentView: View {
                 .frame(minHeight: 120)
                 TagSidebar(selection: $filter.tags)
             }
+            .environment(\.defaultMinListRowHeight, 28)
             .navigationSplitViewColumnWidth(min: 160, ideal: 220, max: 360)
         } detail: {
             ImageBrowser(folder: folder, settings: $settings, filter: $filter)
