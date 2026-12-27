@@ -106,6 +106,22 @@ struct ImageListTests {
         #expect(navigation.selected == files[10].id)
     }
 
+    @MainActor @Test func verticalMovesUseTheNewColumnCountImmediatelyAfterResizing() async throws {
+        let files = (1...12).map { file("\($0).jpg") }
+        let navigation = ImageNavigation()
+        navigation.list = try await ImageList().updating(with: files, sort: byName)
+        let four = ThumbnailGridLayout(width: 688, thumbnailSize: 160)
+        let three = ThumbnailGridLayout(width: 687, thumbnailSize: 160)
+        navigation.selected = files[1].id
+        let move = navigation.moveSelection
+        move(.down, four)
+        #expect(navigation.selected == files[5].id)
+        move(.up, three)
+        #expect(navigation.selected == files[2].id)
+        move(.down, four)
+        #expect(navigation.selected == files[6].id)
+    }
+
     @MainActor @Test func gridMovementTracksSelectionAcrossInsertionsAndSortChanges() async throws {
         let files = (1...6).map { file("\($0).jpg") }
         let grid = ThumbnailGridLayout(width: 336, thumbnailSize: 160)

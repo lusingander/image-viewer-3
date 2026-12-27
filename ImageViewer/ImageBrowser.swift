@@ -15,7 +15,7 @@ struct ImageBrowser: View {
 
     @State private var loader = ThumbnailLoader()
     @State private var navigation = ImageNavigation()
-    @State private var gridWidth = 0.0
+    @State private var activeGrid: ThumbnailGridLayout?
     @State private var addingTag = false
     @State private var scanning = true
     @State private var scanError: String?
@@ -135,11 +135,14 @@ struct ImageBrowser: View {
         } else {
             Group {
                 switch settings.mode {
-                case .grid: grid(proxy)
-                case .list: table
+                case .grid:
+                    GeometryReader { area in
+                        let width = area.size.width - 2 * ThumbnailGridLayout.inset
+                        grid(ThumbnailGridLayout(width: width, thumbnailSize: settings.thumbnailSize), proxy)
+                    }
+                case .list: table.focused($resultsFocused)
                 }
             }
-            .focused($resultsFocused)
             .onKeyPress(.return) {
                 guard let selected = navigation.selected, displayed == nil, !addingTag else { return .ignored }
                 navigation.open(selected)
@@ -148,8 +151,7 @@ struct ImageBrowser: View {
         }
     }
 
-    private func grid(_ proxy: ScrollViewProxy) -> some View {
-        let layout = ThumbnailGridLayout(width: gridWidth, thumbnailSize: settings.thumbnailSize)
+    private func grid(_ layout: ThumbnailGridLayout, _ proxy: ScrollViewProxy) -> some View {
         let column = GridItem(.flexible(minimum: 0), spacing: ThumbnailGridLayout.spacing)
         return ScrollView {
             LazyVGrid(columns: Array(repeating: column, count: layout.columns), spacing: 18) {
@@ -171,17 +173,19 @@ struct ImageBrowser: View {
                         })
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
-            .padding()
+            .padding(ThumbnailGridLayout.inset)
         }
         .focusable()
         .focusEffectDisabled()
+        .focused($resultsFocused)
         .onAppear { resultsFocused = true }
-        .onChange(of: layout.columns) {
+        .onChange(of: layout, initial: true) {
+            // Key repeats must read the latest layout even if the handler predates a resize.
+            activeGrid = layout
             if displayed == nil, let selected = navigation.selected { proxy.scrollTo(selected) }
         }
         .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], phases: [.down, .repeat]) { key in
-            guard displayed == nil, !addingTag,
+            guard displayed == nil, !addingTag, let activeGrid,
                   key.modifiers.intersection([.command, .control, .option, .shift]).isEmpty
             else { return .ignored }
             let direction: ImageNavigation.GridDirection
@@ -192,7 +196,7 @@ struct ImageBrowser: View {
             case .downArrow: direction = .down
             default: return .ignored
             }
-            navigation.moveSelection(direction, in: layout)
+            navigation.moveSelection(direction, in: activeGrid)
             if let selected = navigation.selected { proxy.scrollTo(selected) }
             return .handled
         }

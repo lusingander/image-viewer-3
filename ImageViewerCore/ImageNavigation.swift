@@ -1,7 +1,8 @@
 import Foundation
 import Observation
 
-struct ThumbnailGridLayout {
+struct ThumbnailGridLayout: Equatable {
+    static let inset = 16.0
     static let spacing = 16.0
     let columns: Int
 
