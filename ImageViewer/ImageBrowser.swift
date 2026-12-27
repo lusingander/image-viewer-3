@@ -181,6 +181,7 @@ struct ImageBrowser: View {
             .labelStyle(.iconOnly)
             .pickerStyle(.segmented)
             .fixedSize()
+            .help("グリッド／リスト表示を切り替える")
 
             Menu {
                 Picker("並び順", selection: $settings.sort) {
@@ -195,18 +196,21 @@ struct ImageBrowser: View {
                 }
                 .pickerStyle(.inline)
             } label: {
-                ViewThatFits(in: .horizontal) {
-                    Label("並び順", systemImage: "arrow.up.arrow.down")
-                    Image(systemName: "arrow.up.arrow.down")
-                }
+                Label("並び順", systemImage: "arrow.up.arrow.down")
+                    .labelStyle(.iconOnly)
             }
             .menuStyle(.borderlessButton)
+            .fixedSize()
             .help("並び順")
-            Spacer()
-            Toggle("サブフォルダを含める", isOn: $settings.recursive)
-                .toggleStyle(.checkbox)
+
+            Toggle("サブフォルダを含める", systemImage: settings.recursive ? "flowchart.fill" : "flowchart",
+                   isOn: $settings.recursive)
+                .labelStyle(.iconOnly)
+                .toggleStyle(.button)
                 .fixedSize()
+                .help(settings.recursive ? "サブフォルダを含める（オン）" : "サブフォルダを含める（オフ）")
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     @ViewBuilder private var results: some View {
@@ -379,7 +383,12 @@ struct ImageBrowser: View {
 
     private var statusBar: some View {
         HStack {
-            if scanning { ProgressView().controlSize(.small) }
+            if scanning {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityLabel("走査中")
+                    .help("画像を探しています…")
+            }
             Text(status)
                 .monospacedDigit()
             Spacer()
@@ -402,11 +411,10 @@ struct ImageBrowser: View {
     }
 
     private var status: String {
-        let prefix = scanning ? "走査中  " : ""
-        if !filter.tags.isEmpty, matches.loadError != nil { return "\(prefix)全 \(allImages.files.count) 枚" }
-        if changingFilter || search == nil { return "\(prefix)絞り込み中…" }
-        if filter.isActive { return "\(prefix)\(list.files.count) / \(allImages.files.count) 枚" }
-        return "\(prefix)\(allImages.files.count) 枚"
+        if !filter.tags.isEmpty, matches.loadError != nil { return "全 \(allImages.files.count) 枚" }
+        if changingFilter || search == nil { return "絞り込み中…" }
+        if filter.isActive { return "\(list.files.count) / \(allImages.files.count) 枚" }
+        return "\(allImages.files.count) 枚"
     }
 
     private func apply(_ request: Search) async {
