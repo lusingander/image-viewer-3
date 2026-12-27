@@ -9,6 +9,8 @@ struct ImageFilter: Equatable {
         switch change {
         case .renamed(let tag):
             if tags[tag.id] != nil { tags[tag.id] = tag }
+        case .deleted(let id):
+            tags.removeValue(forKey: id)
         }
     }
 

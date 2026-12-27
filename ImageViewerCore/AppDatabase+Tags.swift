@@ -70,6 +70,28 @@ extension AppDatabase {
         return Tag(id: tag.id, name: name)
     }
 
+    func imageCount(for tag: Tag) throws -> Int64 {
+        let counts = try connection().query("""
+            SELECT (SELECT COUNT(*) FROM image_tags WHERE tag_id = tags.id)
+            FROM tags WHERE id = ? AND name = ?
+            """, [String(tag.id), tag.name]) { $0.integer(0) }
+        guard let count = counts.first else {
+            throw SQLiteConnection.Failure(message: "タグが変更または削除されました。もう一度選択してください。")
+        }
+        return count
+    }
+
+    func delete(_ tag: Tag, expectedCount: Int64) throws {
+        let db = try connection()
+        try db.transaction {
+            // Recheck the confirmation while holding the write lock.
+            guard try imageCount(for: tag) == expectedCount else {
+                throw SQLiteConnection.Failure(message: "タグが付いた画像の枚数が変わりました。もう一度確認してください。")
+            }
+            try db.execute("DELETE FROM tags WHERE id = ?", [String(tag.id)])
+        }
+    }
+
     func attach(_ input: String, to image: URL, existingID: Tag.ID? = nil) throws {
         guard let name = normalizedTagName(input) else {
             throw SQLiteConnection.Failure(message: "有効なタグ名を入力してください。")

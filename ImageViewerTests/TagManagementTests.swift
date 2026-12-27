@@ -34,6 +34,72 @@ struct TagManagementTests {
         }
     }
 
+    @Test func deleteRemovesOnlyTargetLinksAndConditions() async throws {
+        try await withTestDatabase { store, url in
+            let library = TagLibrary(database: store)
+            let root = url.deletingLastPathComponent()
+            let a = root.appending(path: "a.jpg")
+            let b = root.appending(path: "旅行/b.jpg")
+            try await library.attach("旅行", to: a)
+            try await library.attach("旅行", to: b)
+            let tag = try #require(try await library.tags(for: b).first)
+            try await library.attach("夜景", to: a)
+            let other = try #require(try await library.tags(for: a).first { $0 != tag })
+            var filter = ImageFilter(filename: "a", tags: [tag.id: tag, other.id: other])
+            let subscription = library.changes.sink { filter.apply($0) }
+            defer { subscription.cancel() }
+
+            let count = try await library.imageCount(for: tag)
+            #expect(count == 2)
+            try await library.delete(tag, expectedCount: count)
+            #expect(filter == ImageFilter(filename: "a", tags: [other.id: other]))
+            #expect(try await store.allTags() == ["夜景"])
+            #expect(try await store.tags(for: a) == [other])
+            #expect(try await store.tags(for: b).isEmpty)
+            let db = try SQLiteConnection(url: url)
+            #expect(try db.strings("SELECT path FROM images ORDER BY id") == [a.path, b.path])
+            #expect(try db.strings("SELECT COUNT(*) FROM image_tags") == ["1"])
+            try await library.attach("旅行", to: a)
+            #expect(try await store.tags(for: b).isEmpty)
+        }
+    }
+
+    @Test func staleConfirmationAndFailedCascadePreserveDataAndFilters() async throws {
+        try await withTestDatabase { store, url in
+            let library = TagLibrary(database: store)
+            let a = url.appendingPathExtension("jpg")
+            let b = url.appendingPathExtension("png")
+            try await library.attach("旅行", to: a)
+            let tag = try #require(try await library.tags(for: a).first)
+            let count = try await library.imageCount(for: tag)
+            try await library.attach("旅行", to: b)
+            let before = library.revision
+            var filter = ImageFilter(tags: [tag.id: tag])
+            let subscription = library.changes.sink { filter.apply($0) }
+            defer { subscription.cancel() }
+            await #expect(throws: SQLiteConnection.Failure.self) {
+                try await library.delete(tag, expectedCount: count)
+            }
+            let db = try SQLiteConnection(url: url)
+            try db.execute("""
+                CREATE TRIGGER fail BEFORE DELETE ON image_tags
+                BEGIN SELECT RAISE(ABORT, 'delete failed'); END
+                """)
+            await #expect(throws: SQLiteConnection.Failure.self) {
+                try await library.delete(tag, expectedCount: 2)
+            }
+            #expect(try await library.imageCount(for: tag) == 2)
+            #expect(library.revision == before)
+            #expect(filter.tags[tag.id] == tag)
+            try db.execute("DROP TRIGGER fail")
+            try await library.rename(tag, to: "旅行先")
+            await #expect(throws: SQLiteConnection.Failure.self) {
+                try await library.delete(tag, expectedCount: 2)
+            }
+            #expect(try await store.allTags() == ["旅行先"])
+        }
+    }
+
     @Test func invalidDuplicateAndStaleChangesDoNotOverwriteTags() async throws {
         try await withTestDatabase { store, url in
             let library = TagLibrary(database: store)

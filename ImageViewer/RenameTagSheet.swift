@@ -6,6 +6,7 @@ struct RenameTagSheet: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
     @State private var input: String
+    @State private var stale = false
     @State private var saving = false
     @State private var failure: String?
 
@@ -15,7 +16,7 @@ struct RenameTagSheet: View {
     }
 
     private var canSave: Bool {
-        guard !saving, let name = normalizedTagName(input) else { return false }
+        guard !saving, !stale, let name = normalizedTagName(input) else { return false }
         return name != tag.name
     }
 
@@ -28,7 +29,9 @@ struct RenameTagSheet: View {
                 .onChange(of: input) { failure = nil }
             Text("すべてのフォルダに反映されます。")
                 .foregroundStyle(.secondary)
-            if let failure {
+            if stale {
+                Text("タグが変更または削除されました。もう一度選択してください。").foregroundStyle(.red)
+            } else if let failure {
                 Text(failure).foregroundStyle(.red).textSelection(.enabled)
             }
             HStack {
@@ -45,6 +48,9 @@ struct RenameTagSheet: View {
         .disabled(saving)
         .interactiveDismissDisabled(saving)
         .onAppear { focused = true }
+        .onReceive(library.changes) { change in
+            if change.id == tag.id, !saving { stale = true }
+        }
     }
 
     private func save() {

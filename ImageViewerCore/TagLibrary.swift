@@ -4,6 +4,14 @@ import Observation
 
 enum TagChange {
     case renamed(Tag)
+    case deleted(Tag.ID)
+
+    var id: Tag.ID {
+        switch self {
+        case .renamed(let tag): tag.id
+        case .deleted(let id): id
+        }
+    }
 }
 
 @MainActor @Observable
@@ -31,6 +39,16 @@ final class TagLibrary {
     func rename(_ tag: Tag, to input: String) async throws {
         let updated = try await database.rename(tag, to: input)
         changes.send(.renamed(updated))
+        revision += 1
+    }
+
+    func imageCount(for tag: Tag) async throws -> Int64 {
+        try await database.imageCount(for: tag)
+    }
+
+    func delete(_ tag: Tag, expectedCount: Int64) async throws {
+        try await database.delete(tag, expectedCount: expectedCount)
+        changes.send(.deleted(tag.id))
         revision += 1
     }
 
