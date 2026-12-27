@@ -82,7 +82,6 @@ struct ContentView: View {
                 .listStyle(.sidebar)
                 .frame(minHeight: 120)
                 TagSidebar(selection: $filter.tags)
-                    .frame(minHeight: 90, idealHeight: 200)
             }
             .navigationSplitViewColumnWidth(min: 160, ideal: 220, max: 360)
         } detail: {
