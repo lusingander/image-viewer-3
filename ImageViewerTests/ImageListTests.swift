@@ -46,6 +46,25 @@ struct ImageListTests {
         #expect(navigation.selected == nil)
     }
 
+    @Test(arguments: [ImageSort.Field.name, .folder, .created], [SortOrder.forward, .reverse])
+    func mergingBatchesMatchesFullSort(field: ImageSort.Field, order: SortOrder) async throws {
+        let sort = ImageSort(field: field, order: order)
+        let files = [
+            file("B/10.jpg", 2), file("A/2.jpg", 1), file("A/10.jpg"),
+            file("B/2.jpg", 1), file("C/1.jpg", 3), file("A/1.jpg"),
+            file("B/1.jpg", 2), file("A/20.jpg", 3)
+        ]
+        for size in [1, 2, 3] {
+            var list = ImageList()
+            for start in stride(from: 0, to: files.count, by: size) {
+                let end = min(start + size, files.count)
+                list = try await list.updating(with: Array(files[start..<end]), sort: sort)
+                let expected = files[..<end].sorted(using: sort)
+                #expect(list.files.map(\.id) == expected.map(\.id))
+            }
+        }
+    }
+
     @Test func sortedBatchesAndDuplicateNames() async throws {
         let a = file("A/2.jpg", 1)
         let b = file("B/2.jpg", 1)
