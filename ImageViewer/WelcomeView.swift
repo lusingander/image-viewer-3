@@ -11,13 +11,16 @@ struct WelcomeView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                ContentUnavailableView {
-                    Label("フォルダを開いてください", systemImage: "photo.on.rectangle.angled")
-                } description: {
-                    Text("フォルダ内の画像がここに表示されます。")
-                } actions: {
+                VStack(spacing: 16) {
+                    Image(systemName: "photo.on.rectangle.angled")
+                        .font(.system(size: 48, weight: .light))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                     Button("フォルダを開く…", action: choose)
                         .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .keyboardShortcut("o")
+                        .help("フォルダを開く（⌘O）")
                 }
                 if !entries.isEmpty {
                     recentFolders
@@ -49,9 +52,27 @@ struct WelcomeView: View {
 
     private var recentFolders: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("最近開いたフォルダ")
-                .font(.headline)
-                .padding(.horizontal, 8)
+            HStack {
+                Text("最近開いたフォルダ")
+                    .font(.headline)
+                Spacer()
+                Menu {
+                    Button("履歴を消去", role: .destructive) {
+                        Task {
+                            do { try await history.clear() }
+                            catch { failure = "履歴を消去できません。\(error.localizedDescription)" }
+                        }
+                    }
+                } label: {
+                    Label("履歴の操作", systemImage: "ellipsis.circle")
+                        .labelStyle(.iconOnly)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("履歴の操作")
+            }
+            .padding(.horizontal, 8)
             Divider()
             ForEach(entries) { entry in
                 Button {
@@ -79,16 +100,6 @@ struct WelcomeView: View {
                 .help(entry.url.path)
                 .onHover { inside in hovered = inside ? entry.url : nil }
             }
-            Button("履歴を消去") {
-                Task {
-                    do { try await history.clear() }
-                    catch { failure = "履歴を消去できません。\(error.localizedDescription)" }
-                }
-            }
-            .buttonStyle(.link)
-            .controlSize(.small)
-            .padding(8)
-            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .frame(maxWidth: 360)
         .padding(.horizontal, 20)

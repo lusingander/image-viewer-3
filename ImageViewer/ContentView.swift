@@ -19,48 +19,12 @@ struct ContentView: View {
     var body: some View {
         let request = FolderTags.Request(folder: selection ?? root, recursive: settings.recursive,
                                          revision: library.revision, retry: folderTags.retry)
-        NavigationSplitView {
-            VSplitView {
-                List(selection: $selection) {
-                    Section("フォルダ") {
-                        if let root {
-                            FolderRow(folder: root, initiallyExpanded: true)
-                        } else {
-                            Label("未選択", systemImage: "folder")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .id(revision)
-                .listStyle(.sidebar)
-                .frame(minHeight: 120)
-                TagSidebar(selection: $filter.tags)
-                    .frame(minHeight: 90, idealHeight: 200)
-            }
-            .navigationSplitViewColumnWidth(min: 160, ideal: 220, max: 360)
-        } detail: {
-            Group {
-                if let folder = selection ?? root {
-                    ImageBrowser(folder: folder, settings: $settings, filter: $filter)
-                        .navigationTitle(folder.lastPathComponent)
-                        .id(folder)
-                        .id(settings.recursive)
-                        .id(revision)
-                } else {
-                    WelcomeView(choose: { isChoosingFolder = true }, open: { pendingFolder = $0 })
-                        .disabled(pendingFolder != nil)
-                }
-            }
-            .frame(minWidth: 360, minHeight: 280)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button("フォルダを開く…", systemImage: "folder.badge.plus") {
-                        isChoosingFolder = true
-                    }
-                    .keyboardShortcut("o")
+        ZStack {
+            if let root {
+                browser(root: root)
+            } else {
+                WelcomeView(choose: { isChoosingFolder = true }, open: { pendingFolder = $0 })
                     .disabled(pendingFolder != nil)
-                    .help("フォルダを開く（⌘O）")
-                }
             }
         }
         .frame(minWidth: 560, minHeight: 360)
@@ -102,6 +66,42 @@ struct ContentView: View {
             Button("閉じる", role: .cancel) {}
         } message: {
             Text(tagEdits.failure ?? "")
+        }
+    }
+
+    private func browser(root: URL) -> some View {
+        let folder = selection ?? root
+        return NavigationSplitView {
+            VSplitView {
+                List(selection: $selection) {
+                    Section("フォルダ") {
+                        FolderRow(folder: root, initiallyExpanded: true)
+                    }
+                }
+                .id(revision)
+                .listStyle(.sidebar)
+                .frame(minHeight: 120)
+                TagSidebar(selection: $filter.tags)
+                    .frame(minHeight: 90, idealHeight: 200)
+            }
+            .navigationSplitViewColumnWidth(min: 160, ideal: 220, max: 360)
+        } detail: {
+            ImageBrowser(folder: folder, settings: $settings, filter: $filter)
+                .navigationTitle(folder.lastPathComponent)
+                .id(folder)
+                .id(settings.recursive)
+                .id(revision)
+                .frame(minWidth: 360, minHeight: 280)
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("フォルダを開く…", systemImage: "folder.badge.plus") {
+                            isChoosingFolder = true
+                        }
+                        .keyboardShortcut("o")
+                        .disabled(pendingFolder != nil)
+                        .help("フォルダを開く（⌘O）")
+                    }
+                }
         }
     }
 
