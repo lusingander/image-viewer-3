@@ -30,6 +30,20 @@ scripts/package.sh
 
 一般配布の可否は別途 `syspolicy_check distribution dist/ImageViewer.app` で診断した。アドホック署名の警告と公証チケット不足のエラーで不合格だった。現在の署名方針ではこの診断をリリース生成の成功条件に含めない。
 
+## GitHub Actions での手動ビルド
+
+[Build ImageViewer](../.github/workflows/build.yml) は手動実行専用。デフォルトブランチに反映後、GitHub の **Actions → Build ImageViewer → Run workflow** で対象のブランチを選んで実行する。push やプルリクエストでの自動実行、GitHub Releases への公開は行わない。[GitHub の手動実行手順](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+
+1. [xcode-27 ランナー](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)で Xcode 27.2 を選択し、`scripts/test.sh` と `scripts/package.sh` を実行する。
+2. `ditto` でアプリを ZIP にまとめ、一時フォルダに展開して `scripts/verify-package.sh` で再検証する。
+3. 成功すると実行結果の **Artifacts** から `ImageViewer-macOS-arm64.zip` をダウンロードできる。保存期間は 30 日。ZIP を展開して `ImageViewer.app` を使用する。
+
+署名と公証の方針はローカルビルドと同じ。公開リポジトリの Artifact は GitHub にログインしてリポジトリを読める人もダウンロードできる。[GitHub の Artifact ダウンロード手順](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+
+### アクションの更新
+
+ワークフローの `uses:` を変更したら、リポジトリのルートで [`gh actions-lock`](https://github.com/github/gh-actions-lock) を実行する。続けて `gh actions-lock --verify` で検証し、ワークフローと自動生成された [actions.lock](../.github/workflows/actions.lock) の差分を確認して一緒にコミットする。
+
 ## 手動確認
 
 **確認結果**　ユーザーが配布版を手動で確認し、同じ Apple Account を使う別の Mac にコピーした場合も問題なく動作した。外付け SSD と異なる Apple Account での動作は未確認。今回の結果だけでは、Apple Account の一致が起動に影響したかは判断できない。

@@ -1,0 +1,38 @@
+name: Build ImageViewer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run unit tests
+        run: scripts/test.sh
+
+      - name: Build and verify the Release app
+        run: scripts/package.sh
+
+      - name: Archive the app and verify the extracted copy
+        run: |
+          zip=dist/ImageViewer-macOS-arm64.zip
+          ditto -c -k --norsrc --keepParent dist/ImageViewer.app "$zip"
+          ditto -x -k "$zip" "$RUNNER_TEMP/unpacked"
+          scripts/verify-package.sh "$RUNNER_TEMP/unpacked/ImageViewer.app"
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          path: dist/ImageViewer-macOS-arm64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
