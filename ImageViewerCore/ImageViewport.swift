@@ -5,13 +5,35 @@ struct ImageViewport: Equatable {
     let bounds: CGSize
     let displayScale: CGFloat
 
+    static let maximumZoom: CGFloat = 8
+    var minimumZoom: CGFloat { min(0.1, fit) }
+
     var fit: CGFloat {
         let factor = min(bounds.width / pixels.width, bounds.height / pixels.height) * displayScale
-        return min(max(factor, 0.001), 8)
+        return min(max(factor, 0.001), Self.maximumZoom)
     }
 
     func limited(_ zoom: CGFloat) -> CGFloat {
-        min(8, max(min(0.1, fit), zoom))
+        min(Self.maximumZoom, max(minimumZoom, zoom))
+    }
+
+    func scale(from zoom: CGFloat?, by factor: CGFloat) -> CGFloat {
+        limited((zoom ?? fit) * factor)
+    }
+
+    func zoomed(from zoom: CGFloat?, by factor: CGFloat, offset: CGSize) -> (zoom: CGFloat, offset: CGSize) {
+        let current = zoom ?? fit
+        let next = scale(from: current, by: factor)
+        let scaled = CGSize(width: offset.width * next / current, height: offset.height * next / current)
+        return (next, clamped(scaled, at: next))
+    }
+
+    func requestedPixels(at zoom: CGFloat, current: Int) -> Int? {
+        let longest = max(pixels.width, pixels.height)
+        let needed = Int(ceil(longest * min(1, zoom)))
+        // Allow for rounding in Image I/O and reuse decoded images across small zoom steps.
+        guard needed > current + 1 else { return nil }
+        return min(Int(longest), ((needed + 511) / 512) * 512)
     }
 
     func size(at zoom: CGFloat) -> CGSize {

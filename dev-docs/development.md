@@ -11,10 +11,10 @@ Swift 6 と SwiftUI を使い、SwiftUI で実現できない操作に限り App
 | フォルダとウィンドウ | [ContentView](../ImageViewer/ContentView.swift) がウィンドウごとの設定と検索条件を保持する。フォルダや再帰設定の変更時には右ペインを作り直す。[FolderScanner](../ImageViewerCore/FolderScanner.swift) はツリーの子フォルダ取得と画像の走査を担当する。 |
 | 一覧と検索 | [ImageBrowser](../ImageViewer/ImageBrowser.swift) はウィンドウの設定や検索条件を [ImageBrowserModel](../ImageViewerCore/ImageBrowserModel.swift) に渡す。モデルが [ImageList](../ImageViewerCore/ImageFile.swift) に走査結果を順次マージする。グリッドのちらつきを抑えるため、走査結果の反映は原則として前回から 200 ミリ秒以上空ける。反映済みの画像が絞り込み前の総数で 48 枚未満のとき、並び順が変わったとき、走査が完了したときは待たずに反映する。並べ替え時は大量の行移動を避けるため一覧を再構築し、選択と列幅は外側で保持する。 |
 | 選択と移動 | [ImageNavigation](../ImageViewerCore/ImageNavigation.swift) が入力のたびに最新の選択位置と移動先を求める。[ImageGrid](../ImageViewer/ImageGrid.swift) はリサイズ直後の上下移動と自動スクロールに描画と同じ列数を使う。[ImageTable](../ImageViewer/ImageTable.swift) は列見出しの並び順をメニューと共有する。 |
-| 画像の読み込み | [ThumbnailLoader](../ImageViewerCore/ThumbnailLoader.swift) が Image I/O で縮小し、同時処理数とキャッシュ容量を制限する。[ImageViewerPane](../ImageViewer/ImageViewerPane.swift) は前後の先読みと拡大操作、[ImageViewport](../ImageViewerCore/ImageViewport.swift) は倍率と移動範囲を担当する。 |
+| 画像の読み込み | [ThumbnailLoader](../ImageViewerCore/ThumbnailLoader.swift) が Image I/O で縮小し、同時処理数とキャッシュ容量を制限する。[ImageViewerPane](../ImageViewer/ImageViewerPane.swift) は前後の先読みと拡大操作、[ImageViewport](../ImageViewerCore/ImageViewport.swift) は倍率、拡大・縮小後の表示位置と再読み込みに必要な解像度を計算する。 |
 | SQLite | [AppDatabase](../ImageViewerCore/AppDatabase.swift) が接続とテーブルの初期化を担当し、[履歴](../ImageViewerCore/AppDatabase+RecentFolders.swift)と[タグ](../ImageViewerCore/AppDatabase+Tags.swift)の操作を同じ接続で直列化する。 |
 | 最近開いたフォルダ | [WelcomeView](../ImageViewer/WelcomeView.swift) が履歴を表示する。起点を開く処理は ContentView にまとめ、[RecentFolders](../ImageViewerCore/RecentFolders.swift) が保存・消去後に他のウィンドウに更新を通知する。 |
-| タグ | [TagLibrary](../ImageViewerCore/TagLibrary.swift) が保存後に全ウィンドウに通知する。[TagMatches](../ImageViewerCore/ImageFilter.swift) はタグ条件・更新番号・再試行を基に該当パスを再取得する。 |
+| タグ | [タグ名の検証](../ImageViewerCore/TagName.swift)を入力欄と DB で共有する。[TagLibrary](../ImageViewerCore/TagLibrary.swift) が保存後に全ウィンドウに通知する。[TagMatches](../ImageViewerCore/ImageFilter.swift) はタグ条件・更新番号・再試行を基に該当パスを再取得する。 |
 
 走査・画像処理・検索はメインスレッドを塞がないようにする。キャンセルされた処理の結果は破棄する。検索結果を反映する前に、検索条件、走査済み枚数、並び順が現在の一覧と一致することを確認する。
 

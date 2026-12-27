@@ -124,7 +124,7 @@ private struct ImageDetail: View {
     }
 
     private func zoomControls(_ viewport: ImageViewport?) -> some View {
-        let scale = viewport.map { $0.limited((zoom ?? $0.fit) * magnification) }
+        let scale = viewport?.scale(from: zoom, by: magnification)
         return HStack {
             Button("全体表示", systemImage: "arrow.up.left.and.arrow.down.right.rectangle") {
                 zoom = nil
@@ -143,7 +143,7 @@ private struct ImageDetail: View {
             }
             .labelStyle(.iconOnly)
             .help("縮小")
-            .disabled(scale == viewport?.limited(0))
+            .disabled(scale == viewport?.minimumZoom)
             Text(scale.map { Double($0).formatted(.percent.precision(.fractionLength(0))) } ?? "—")
                 .monospacedDigit()
                 .frame(minWidth: 48)
@@ -152,7 +152,7 @@ private struct ImageDetail: View {
             }
             .labelStyle(.iconOnly)
             .help("拡大")
-            .disabled(scale == viewport?.limited(.infinity))
+            .disabled(scale == ImageViewport.maximumZoom)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -160,7 +160,7 @@ private struct ImageDetail: View {
     }
 
     private func canvas(_ image: DecodedImage, viewport: ImageViewport) -> some View {
-        let scale = viewport.limited((zoom ?? viewport.fit) * magnification)
+        let scale = viewport.scale(from: zoom, by: magnification)
         let size = viewport.size(at: scale)
         let pan = CGSize(width: offset.width * magnification + translation.width,
                          height: offset.height * magnification + translation.height)
@@ -187,21 +187,17 @@ private struct ImageDetail: View {
                 offset = viewport.clamped(offset, at: zoom ?? viewport.fit)
             }
             .task(id: zoom ?? viewport.fit) {
-                let longest = max(image.pixelSize.width, image.pixelSize.height)
-                let needed = Int(ceil(longest * min(1, zoom ?? viewport.fit)))
                 let current = max(image.bitmap.width, image.bitmap.height)
-                if needed > current + 1 {
-                    await load(pixels: min(Int(longest), ((needed + 511) / 512) * 512))
+                if let pixels = viewport.requestedPixels(at: zoom ?? viewport.fit, current: current) {
+                    await load(pixels: pixels)
                 }
             }
     }
 
     private func changeZoom(by factor: CGFloat, in viewport: ImageViewport) {
-        let current = zoom ?? viewport.fit
-        let next = viewport.limited(current * factor)
-        let scaled = CGSize(width: offset.width * next / current, height: offset.height * next / current)
-        offset = viewport.clamped(scaled, at: next)
-        zoom = next
+        let next = viewport.zoomed(from: zoom, by: factor, offset: offset)
+        offset = next.offset
+        zoom = next.zoom
     }
 
     private func load(pixels: Int) async {
