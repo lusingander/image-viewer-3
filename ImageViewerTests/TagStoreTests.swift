@@ -3,14 +3,14 @@ import Testing
 
 @MainActor
 struct TagStoreTests {
-    private func withStore(_ test: (TagStore, URL) async throws -> Void) async throws {
+    private func withStore(_ test: (AppDatabase, URL) async throws -> Void) async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let url = directory.appending(path: "data.sqlite3")
         defer {
             do { try FileManager.default.removeItem(at: directory) }
             catch { Issue.record("一時 DB の削除失敗: \(error)") }
         }
-        try await test(TagStore(url: url), url)
+        try await test(AppDatabase(url: url), url)
     }
 
     @Test func browsingDoesNotRegisterImages() async throws {
@@ -34,7 +34,7 @@ struct TagStoreTests {
             try await store.attach("風景", to: b)
             let db = try SQLiteConnection(url: url)
             #expect(try db.strings("SELECT path FROM images ORDER BY id") == [a.path, b.path])
-            let reopened = TagStore(url: url)
+            let reopened = AppDatabase(url: url)
             #expect(try await reopened.tags(for: a) == ["A's", "風景"])
             #expect(try await reopened.tags(for: b) == ["風景"])
             try await reopened.detach("風景", from: a)
@@ -128,7 +128,7 @@ struct TagStoreTests {
         try await withStore { _, url in
             let folder = url.deletingLastPathComponent()
             let image = folder.appending(path: "春.jpg")
-            let library = TagLibrary(url: url)
+            let library = TagLibrary(database: AppDatabase(url: url))
             let matches = TagMatches()
             try await library.attach("風景", to: image)
             let query = TagMatches.Query(tags: ["風景"], revision: library.revision, retry: 0)
@@ -167,7 +167,7 @@ struct TagStoreTests {
 
     @Test func windowsUseIndependentScopesAndShareCommittedUpdates() async throws {
         try await withStore { _, url in
-            let library = TagLibrary(url: url)
+            let library = TagLibrary(database: AppDatabase(url: url))
             let first = FolderTags()
             let second = FolderTags()
             let root = url.deletingLastPathComponent()
@@ -200,7 +200,7 @@ struct TagStoreTests {
             try await store.attach("旅行", to: url.appendingPathExtension("jpg"))
             let db = try SQLiteConnection(url: url)
             try db.execute("BEGIN EXCLUSIVE")
-            let library = TagLibrary(url: url)
+            let library = TagLibrary(database: AppDatabase(url: url))
             let tags = FolderTags()
             let request = FolderTags.Request(folder: url.deletingLastPathComponent(), recursive: true,
                                              revision: library.revision, retry: 0)
@@ -218,7 +218,7 @@ struct TagStoreTests {
         try await withStore { store, url in
             let folder = url.deletingLastPathComponent()
             let image = folder.appending(path: "a.jpg")
-            let library = TagLibrary(url: url)
+            let library = TagLibrary(database: AppDatabase(url: url))
             try #require(try await library.tags(in: folder, recursive: true).isEmpty)
             try await library.attach(" 旅行 ", to: image)
             let revision = library.revision

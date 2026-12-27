@@ -20,7 +20,7 @@ enum Fixture: String, CaseIterable {
         guard !manager.fileExists(atPath: root.path), !manager.fileExists(atPath: database.path) else {
             throw CocoaError(.fileWriteFileExists, userInfo: [NSURLErrorKey: root])
         }
-        let store = TagStore(url: database)
+        let store = AppDatabase(url: database)
         let sources = samples.map { URL(filePath: "test-images/\($0)") }
         let groups = self == .nested50k ? 100 : 1
         for group in 0..<groups {

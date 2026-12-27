@@ -77,7 +77,7 @@ struct Measure {
         let filename = elapsed(filenameStart)
         guard matches.files.count == fixture.count / 10 else { throw Failure("ファイル名検索の件数が不正です。") }
 
-        let store = TagStore(url: fixture.database)
+        let store = AppDatabase(url: fixture.database)
         let tagStart = ContinuousClock.now
         let paths = try await store.paths(matchingAll: ["A", "B"], in: root, recursive: true)
         let query = elapsed(tagStart)

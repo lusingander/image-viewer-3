@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct ImageViewerApp: App {
-    @State private var tags = TagLibrary(url: TagStore.defaultURL)
+    @State private var tags = TagLibrary(database: AppDatabase(url: AppDatabase.defaultURL))
 
     var body: some Scene {
         WindowGroup("画像ビューア") {

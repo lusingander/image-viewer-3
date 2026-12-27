@@ -105,7 +105,7 @@ struct ContentView: View {
 }
 
 #Preview {
-    let tags = TagLibrary(url: URL.temporaryDirectory.appending(path: "ImageViewerPreview/data.sqlite3"))
+    let database = AppDatabase(url: URL.temporaryDirectory.appending(path: "ImageViewerPreview/data.sqlite3"))
     ContentView()
-        .environment(tags)
+        .environment(TagLibrary(database: database))
 }

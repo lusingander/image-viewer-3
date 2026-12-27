@@ -73,7 +73,7 @@ struct FolderScannerTests {
 
     @Test func tagSearchMatchesScannedPathsWithUnicodeAndLiteralEscapes() async throws {
         try await withFolder { temporary in
-            let store = TagStore(url: temporary.appending(path: "tags.sqlite3"))
+            let store = AppDatabase(url: temporary.appending(path: "tags.sqlite3"))
             // Select the folder by its enumerated URL, as in the sidebar.
             try FileManager.default.createDirectory(at: temporary.appending(path: "旅 #1"),
                                                     withIntermediateDirectories: true)

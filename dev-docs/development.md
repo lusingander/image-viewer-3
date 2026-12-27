@@ -12,7 +12,7 @@ Swift 6 と SwiftUI を使い、SwiftUI で実現できない操作に限り App
 | 一覧と検索 | [ImageBrowser](../ImageViewer/ImageBrowser.swift) が [ImageList](../ImageViewerCore/ImageFile.swift) に走査結果を順次マージする。グリッドのちらつきを抑えるため、走査結果の反映は原則として前回から 200 ミリ秒以上空ける。反映済みの画像が絞り込み前の総数で 48 枚未満のとき、並び順が変わったとき、走査が完了したときは待たずに反映する。並べ替え時は大量の行移動を避けるため一覧を再構築し、選択と列幅は外側で保持する。 |
 | 選択と移動 | [ImageNavigation](../ImageViewerCore/ImageNavigation.swift) が入力のたびに最新の選択位置と移動先を求める。リサイズ直後の上下移動と自動スクロールには描画と同じ列数を使う。 |
 | 画像の読み込み | [ThumbnailLoader](../ImageViewerCore/ThumbnailLoader.swift) が Image I/O で縮小し、同時処理数とキャッシュ容量を制限する。[ImageViewerPane](../ImageViewer/ImageViewerPane.swift) は前後の先読みと拡大操作、[ImageViewport](../ImageViewerCore/ImageViewport.swift) は倍率と移動範囲を担当する。 |
-| タグ | [TagStore](../ImageViewerCore/TagStore.swift) が SQLite の操作を直列化し、[TagLibrary](../ImageViewerCore/TagLibrary.swift) が保存後に全ウィンドウに通知する。[TagMatches](../ImageViewerCore/ImageFilter.swift) はタグ条件・更新番号・再試行を基に該当パスを再取得する。 |
+| タグ | [AppDatabase](../ImageViewerCore/AppDatabase.swift) が SQLite の接続を管理し、[タグの操作](../ImageViewerCore/AppDatabase+Tags.swift)を直列化する。[TagLibrary](../ImageViewerCore/TagLibrary.swift) が保存後に全ウィンドウに通知する。[TagMatches](../ImageViewerCore/ImageFilter.swift) はタグ条件・更新番号・再試行を基に該当パスを再取得する。 |
 
 走査・画像処理・検索はメインスレッドを塞がないようにする。キャンセルされた処理の結果は破棄する。検索結果を反映する前に、検索条件、走査済み枚数、並び順が現在の一覧と一致することを確認する。
 

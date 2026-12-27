@@ -3,32 +3,32 @@ import Observation
 
 @MainActor @Observable
 final class TagLibrary {
-    private let store: TagStore
+    private let database: AppDatabase
     private(set) var revision = 0
 
-    init(url: URL) {
-        store = TagStore(url: url)
+    init(database: AppDatabase) {
+        self.database = database
     }
 
     func tags(in folder: URL, recursive: Bool) async throws -> [String] {
-        try await store.tags(in: folder, recursive: recursive)
+        try await database.tags(in: folder, recursive: recursive)
     }
 
     func tags(for image: URL) async throws -> [String] {
-        try await store.tags(for: image)
+        try await database.tags(for: image)
     }
 
     func paths(matchingAll names: Set<String>, in folder: URL, recursive: Bool) async throws -> Set<String> {
-        try await store.paths(matchingAll: names, in: folder, recursive: recursive)
+        try await database.paths(matchingAll: names, in: folder, recursive: recursive)
     }
 
     func attach(_ input: String, to image: URL) async throws {
-        try await store.attach(input, to: image)
+        try await database.attach(input, to: image)
         revision += 1
     }
 
     func detach(_ name: String, from image: URL) async throws {
-        try await store.detach(name, from: image)
+        try await database.detach(name, from: image)
         revision += 1
     }
 }

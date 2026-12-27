@@ -143,7 +143,7 @@ private struct TagPicker: View {
     @FocusState private var focused: Bool
     @State private var input = ""
 
-    private var name: String { TagStore.normalizedName(input) }
+    private var name: String { AppDatabase.normalizedTagName(input) }
     private var canAdd: Bool { !name.isEmpty && !attached.contains(name) }
 
     var body: some View {

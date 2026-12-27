@@ -1,7 +1,7 @@
 import Foundation
 import SQLite3
 
-// Owned by TagStore. Statements and their bound values never escape a synchronous call.
+// Owned by AppDatabase. Statements and their bound values never escape a synchronous call.
 final class SQLiteConnection {
     struct Failure: LocalizedError {
         let message: String
