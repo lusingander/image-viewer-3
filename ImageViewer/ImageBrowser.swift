@@ -439,25 +439,38 @@ struct ImageBrowser: View {
         }
     }
 
+    private func merging(_ images: [ImageFile], into scanned: ImageList) async throws -> ImageList {
+        // Retry the same batch if the user changed the order while sorting.
+        while true {
+            let updated = try await scanned.updating(with: images, sort: settings.sort)
+            try Task.checkCancellation()
+            if updated.sort == settings.sort { return updated }
+        }
+    }
+
     private func scan() async {
         guard scanning else { return }
         // Discard partial results if SwiftUI restarts an interrupted scan.
         allImages = ImageList()
         failureCount = 0
         firstFailure = nil
+        var scanned = ImageList()
+        var nextGridUpdate = ContinuousClock.now
         do {
             try await FolderScanner.scan(in: folder, recursive: settings.recursive) { batch in
-                // Retry the same batch if the user changed the order while sorting.
-                while true {
-                    let updated = try await allImages.updating(with: batch.images, sort: settings.sort)
-                    try Task.checkCancellation()
-                    if updated.sort == settings.sort {
-                        allImages = updated
-                        break
-                    }
-                }
                 failureCount += batch.failureCount
                 if firstFailure == nil { firstFailure = batch.firstFailure }
+                scanned = try await merging(batch.images, into: scanned)
+                // Keep merging small batches, but limit how often visible thumbnails move.
+                // A slow directory enumeration can yield just one file in the first batch.
+                if settings.mode == .list || allImages.files.count < 48 ||
+                    scanned.sort != allImages.sort || .now >= nextGridUpdate {
+                    allImages = scanned
+                    nextGridUpdate = .now.advanced(by: .milliseconds(200))
+                }
+            }
+            if scanned.files.count > allImages.files.count {
+                allImages = try await merging([], into: scanned)
             }
         } catch {
             guard !Task.isCancelled else { return }
