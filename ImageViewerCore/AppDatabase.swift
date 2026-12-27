@@ -37,6 +37,12 @@ actor AppDatabase {
                 )
                 """)
             try db.execute("CREATE INDEX IF NOT EXISTS image_tags_by_tag ON image_tags(tag_id, image_id)")
+            try db.execute("""
+                CREATE TABLE IF NOT EXISTS recent_folders (
+                    id INTEGER PRIMARY KEY,
+                    path TEXT NOT NULL UNIQUE
+                )
+                """)
         }
         cachedConnection = db
         return db

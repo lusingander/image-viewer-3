@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 enum FolderScanner {
@@ -20,6 +21,17 @@ enum FolderScanner {
     private static let keys: Set<URLResourceKey> = [
         .isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .isPackageKey, .creationDateKey
     ]
+
+    // Open the directory without enumerating a potentially large folder an extra time.
+    @concurrent
+    static func checkAccess(to folder: URL) async throws {
+        guard let directory = opendir(folder.path) else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        guard closedir(directory) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
 
     private static func entries(in folder: URL) throws -> [URL] {
         try Task.checkCancellation()

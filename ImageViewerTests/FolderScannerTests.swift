@@ -113,10 +113,19 @@ struct FolderScannerTests {
 
     @Test func missingFolderIsNotEmpty() async throws {
         try await withFolder { root in
+            try await FolderScanner.checkAccess(to: root)
             let empty = try await images(in: root, recursive: true)
             #expect(empty.isEmpty)
+            let missing = root.appending(path: "missing")
+            await #expect(throws: POSIXError.self) {
+                try await FolderScanner.checkAccess(to: missing)
+            }
             await #expect(throws: CocoaError.self) {
-                _ = try await images(in: root.appending(path: "missing"), recursive: true)
+                _ = try await images(in: missing, recursive: true)
+            }
+            try Data().write(to: missing)
+            await #expect(throws: POSIXError.self) {
+                try await FolderScanner.checkAccess(to: missing)
             }
         }
     }

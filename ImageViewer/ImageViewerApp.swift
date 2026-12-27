@@ -2,12 +2,20 @@ import SwiftUI
 
 @main
 struct ImageViewerApp: App {
-    @State private var tags = TagLibrary(database: AppDatabase(url: AppDatabase.defaultURL))
+    @State private var tags: TagLibrary
+    @State private var recentFolders: RecentFolders
+
+    init() {
+        let database = AppDatabase(url: AppDatabase.defaultURL)
+        _tags = State(initialValue: TagLibrary(database: database))
+        _recentFolders = State(initialValue: RecentFolders(database: database))
+    }
 
     var body: some Scene {
         WindowGroup("画像ビューア") {
             ContentView()
                 .environment(tags)
+                .environment(recentFolders)
         }
         .defaultSize(width: 1000, height: 680)
     }

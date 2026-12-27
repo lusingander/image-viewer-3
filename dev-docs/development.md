@@ -12,7 +12,9 @@ Swift 6 と SwiftUI を使い、SwiftUI で実現できない操作に限り App
 | 一覧と検索 | [ImageBrowser](../ImageViewer/ImageBrowser.swift) が [ImageList](../ImageViewerCore/ImageFile.swift) に走査結果を順次マージする。グリッドのちらつきを抑えるため、走査結果の反映は原則として前回から 200 ミリ秒以上空ける。反映済みの画像が絞り込み前の総数で 48 枚未満のとき、並び順が変わったとき、走査が完了したときは待たずに反映する。並べ替え時は大量の行移動を避けるため一覧を再構築し、選択と列幅は外側で保持する。 |
 | 選択と移動 | [ImageNavigation](../ImageViewerCore/ImageNavigation.swift) が入力のたびに最新の選択位置と移動先を求める。リサイズ直後の上下移動と自動スクロールには描画と同じ列数を使う。 |
 | 画像の読み込み | [ThumbnailLoader](../ImageViewerCore/ThumbnailLoader.swift) が Image I/O で縮小し、同時処理数とキャッシュ容量を制限する。[ImageViewerPane](../ImageViewer/ImageViewerPane.swift) は前後の先読みと拡大操作、[ImageViewport](../ImageViewerCore/ImageViewport.swift) は倍率と移動範囲を担当する。 |
-| タグ | [AppDatabase](../ImageViewerCore/AppDatabase.swift) が SQLite の接続を管理し、[タグの操作](../ImageViewerCore/AppDatabase+Tags.swift)を直列化する。[TagLibrary](../ImageViewerCore/TagLibrary.swift) が保存後に全ウィンドウに通知する。[TagMatches](../ImageViewerCore/ImageFilter.swift) はタグ条件・更新番号・再試行を基に該当パスを再取得する。 |
+| SQLite | [AppDatabase](../ImageViewerCore/AppDatabase.swift) が接続とテーブルの初期化を担当し、[履歴](../ImageViewerCore/AppDatabase+RecentFolders.swift)と[タグ](../ImageViewerCore/AppDatabase+Tags.swift)の操作を同じ接続で直列化する。 |
+| 最近開いたフォルダ | [WelcomeView](../ImageViewer/WelcomeView.swift) が履歴を表示する。起点を開く処理は ContentView にまとめ、[RecentFolders](../ImageViewerCore/RecentFolders.swift) が保存・消去後に他のウィンドウに更新を通知する。 |
+| タグ | [TagLibrary](../ImageViewerCore/TagLibrary.swift) が保存後に全ウィンドウに通知する。[TagMatches](../ImageViewerCore/ImageFilter.swift) はタグ条件・更新番号・再試行を基に該当パスを再取得する。 |
 
 走査・画像処理・検索はメインスレッドを塞がないようにする。キャンセルされた処理の結果は破棄する。検索結果を反映する前に、検索条件、走査済み枚数、並び順が現在の一覧と一致することを確認する。
 
@@ -29,6 +31,7 @@ Xcode の共有スキームは `ImageViewer`。リポジトリのルートで実
 
 ### 変更箇所に応じた手動確認
 
+- 起点を 6 件開き、新規ウィンドウと再起動後に最新 5 件が並ぶことを確認する。履歴の行をクリックして開くと先頭に移り、ツリー内の移動では順序が変わらない。開けない項目ではエラー後も履歴が残る。「履歴を消去」は Debug 版と配布版で共有する履歴を全件削除する。
 - [test-images/](../test-images/) を開くと、サブフォルダ込みで 7 枚、直下のみで 3 枚。サブフォルダ込みで `.PNG` を検索すると 4 枚。グリッドとリストの切り替えや並べ替えでも選択が残る。
 - グリッドをリサイズした直後に上下キーで同じ列を移動できる。`07-拡大チェック.png` で原寸表示とドラッグを、`寒色/夜` で画像が 1 枚のときの前後移動を確認する。
 - ファイル名昇順で 02・04・06 に同じ未使用のタグを付けて絞り込む。04 を開き、表示中の画像から順にタグを外すと、06、02、検索結果なしの一覧へと移る。手動確認でのタグ編集は通常の DB に保存される。

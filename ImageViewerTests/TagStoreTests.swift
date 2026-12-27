@@ -3,18 +3,8 @@ import Testing
 
 @MainActor
 struct TagStoreTests {
-    private func withStore(_ test: (AppDatabase, URL) async throws -> Void) async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        let url = directory.appending(path: "data.sqlite3")
-        defer {
-            do { try FileManager.default.removeItem(at: directory) }
-            catch { Issue.record("一時 DB の削除失敗: \(error)") }
-        }
-        try await test(AppDatabase(url: url), url)
-    }
-
     @Test func browsingDoesNotRegisterImages() async throws {
-        try await withStore { store, url in
+        try await withTestDatabase { store, url in
             let image = url.appendingPathExtension("png")
             #expect(try await store.tags(for: image).isEmpty)
             #expect(try await store.allTags().isEmpty)
@@ -25,7 +15,7 @@ struct TagStoreTests {
     }
 
     @Test func sharedTagsSurviveReopeningAndRemovingOneLink() async throws {
-        try await withStore { store, url in
+        try await withTestDatabase { store, url in
             let root = url.deletingLastPathComponent()
             let a = root.appending(path: "旅の写真/100% #1.jpg")
             let b = root.appending(path: "別/100% #1.jpg")
@@ -47,7 +37,7 @@ struct TagStoreTests {
     }
 
     @Test func trimsNamesRejectsBlanksAndPreservesCase() async throws {
-        try await withStore { store, url in
+        try await withTestDatabase { store, url in
             let image = url.appendingPathExtension("jpg")
             await #expect(throws: SQLiteConnection.Failure.self) {
                 try await store.attach(" \t　\n", to: image)
@@ -62,7 +52,7 @@ struct TagStoreTests {
     }
 
     @Test func failedAttachmentRollsBackImageAndTag() async throws {
-        try await withStore { store, url in
+        try await withTestDatabase { store, url in
             _ = try await store.allTags()
             let db = try SQLiteConnection(url: url)
             try db.execute("""
@@ -78,7 +68,7 @@ struct TagStoreTests {
     }
 
     @Test func folderScopeUsesLiteralPathsAndDirectoryBoundaries() async throws {
-        try await withStore { store, url in
+        try await withTestDatabase { store, url in
             let root = url.deletingLastPathComponent()
             let folder = root.appending(path: "旅_A%[1]'")
             let direct = folder.appending(path: "夜 景.png")
@@ -102,7 +92,7 @@ struct TagStoreTests {
     }
 
     @Test func matchingPathsRequireEveryTagAndRespectScope() async throws {
-        try await withStore { store, url in
+        try await withTestDatabase { store, url in
             let root = url.deletingLastPathComponent()
             let folder = root.appending(path: "100%_旅")
             let direct = folder.appending(path: "1.jpg")
@@ -125,7 +115,7 @@ struct TagStoreTests {
     }
 
     @Test func failedTagSearchCanRetryAndDistinguishesAnEmptyResult() async throws {
-        try await withStore { _, url in
+        try await withTestDatabase { _, url in
             let folder = url.deletingLastPathComponent()
             let image = folder.appending(path: "春.jpg")
             let library = TagLibrary(database: AppDatabase(url: url))
@@ -156,7 +146,7 @@ struct TagStoreTests {
     }
 
     @Test func rootScopeDoesNotDuplicateTheSeparator() async throws {
-        try await withStore { store, _ in
+        try await withTestDatabase { store, _ in
             let root = URL(filePath: "/", directoryHint: .isDirectory)
             try await store.attach("A", to: root.appending(path: "a.jpg"))
             try await store.attach("B", to: root.appending(path: "folder/b.jpg"))
@@ -166,7 +156,7 @@ struct TagStoreTests {
     }
 
     @Test func windowsUseIndependentScopesAndShareCommittedUpdates() async throws {
-        try await withStore { _, url in
+        try await withTestDatabase { _, url in
             let library = TagLibrary(database: AppDatabase(url: url))
             let first = FolderTags()
             let second = FolderTags()
@@ -196,7 +186,7 @@ struct TagStoreTests {
     }
 
     @Test func folderTagsCanRetryAfterDatabaseLockIsReleased() async throws {
-        try await withStore { store, url in
+        try await withTestDatabase { store, url in
             try await store.attach("旅行", to: url.appendingPathExtension("jpg"))
             let db = try SQLiteConnection(url: url)
             try db.execute("BEGIN EXCLUSIVE")
@@ -215,7 +205,7 @@ struct TagStoreTests {
     }
 
     @Test func libraryPublishesOnlyCommittedChanges() async throws {
-        try await withStore { store, url in
+        try await withTestDatabase { store, url in
             let folder = url.deletingLastPathComponent()
             let image = folder.appending(path: "a.jpg")
             let library = TagLibrary(database: AppDatabase(url: url))
@@ -253,7 +243,7 @@ struct TagStoreTests {
     }
 
     @Test func movingFolderKeepsLinksAndSkipsNeighboringFolders() async throws {
-        try await withStore { store, url in
+        try await withTestDatabase { store, url in
             let old = url.appending(path: "写真")
             let new = url.appending(path: "移動先")
             let neighbor = url.appending(path: "写真集/a.jpg")
@@ -269,7 +259,7 @@ struct TagStoreTests {
     }
 
     @Test func conflictingPathRollsBackEntireMove() async throws {
-        try await withStore { store, url in
+        try await withTestDatabase { store, url in
             let old = url.appending(path: "old")
             let new = url.appending(path: "new")
             try await store.attach("A", to: old.appending(path: "a.jpg"))

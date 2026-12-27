@@ -3,13 +3,16 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @State private var isChoosingFolder = false
+    @State private var pendingFolder: URL?
     @State private var openError: String?
+    @State private var historyError: String?
     @State private var root: URL?
     @State private var selection: URL?
     @State private var revision = 0
     @State private var settings = BrowserSettings()
     @State private var filter = ImageFilter()
     @Environment(TagLibrary.self) private var library
+    @Environment(RecentFolders.self) private var recentFolders
     @State private var folderTags = FolderTags()
     @State private var tagEdits = TagEdits()
 
@@ -44,7 +47,8 @@ struct ContentView: View {
                         .id(settings.recursive)
                         .id(revision)
                 } else {
-                    welcome
+                    WelcomeView(choose: { isChoosingFolder = true }, open: { pendingFolder = $0 })
+                        .disabled(pendingFolder != nil)
                 }
             }
             .frame(minWidth: 360, minHeight: 280)
@@ -54,6 +58,7 @@ struct ContentView: View {
                         isChoosingFolder = true
                     }
                     .keyboardShortcut("o")
+                    .disabled(pendingFolder != nil)
                     .help("フォルダを開く（⌘O）")
                 }
             }
@@ -63,13 +68,13 @@ struct ContentView: View {
         .environment(folderTags)
         .onChange(of: selection ?? root) { filter = ImageFilter() }
         .task(id: request) { await folderTags.load(request, from: library) }
+        .task(id: pendingFolder) {
+            if let pendingFolder { await open(pendingFolder) }
+        }
         .fileImporter(isPresented: $isChoosingFolder, allowedContentTypes: [.folder]) { result in
             switch result {
             case .success(let folder):
-                root = folder
-                selection = folder
-                // Refresh the tree and thumbnails even when reopening the same folder.
-                revision += 1
+                pendingFolder = folder
             case .failure(let error):
                 openError = error.localizedDescription
             }
@@ -82,6 +87,14 @@ struct ContentView: View {
         } message: {
             Text(openError ?? "")
         }
+        .alert("履歴を保存できません", isPresented: Binding(
+            get: { historyError != nil },
+            set: { if !$0 { historyError = nil } }
+        )) {
+            Button("閉じる", role: .cancel) {}
+        } message: {
+            Text(historyError ?? "")
+        }
         .alert("タグを保存できません", isPresented: Binding(
             get: { tagEdits.failure != nil },
             set: { if !$0 { tagEdits.failure = nil } }
@@ -92,14 +105,23 @@ struct ContentView: View {
         }
     }
 
-    private var welcome: some View {
-        ContentUnavailableView {
-            Label("フォルダを開いてください", systemImage: "photo.on.rectangle.angled")
-        } description: {
-            Text("フォルダ内の画像がここに表示されます。")
-        } actions: {
-            Button("フォルダを開く…") { isChoosingFolder = true }
-                .buttonStyle(.borderedProminent)
+    private func open(_ folder: URL) async {
+        defer { pendingFolder = nil }
+        do {
+            try await FolderScanner.checkAccess(to: folder)
+        } catch {
+            if !Task.isCancelled { openError = "\(folder.path)\n\(error.localizedDescription)" }
+            return
+        }
+        guard !Task.isCancelled else { return }
+        root = folder
+        selection = folder
+        // Refresh the tree and thumbnails even when reopening the same folder.
+        revision += 1
+        do {
+            try await recentFolders.record(folder)
+        } catch {
+            historyError = error.localizedDescription
         }
     }
 }
@@ -108,4 +130,5 @@ struct ContentView: View {
     let database = AppDatabase(url: URL.temporaryDirectory.appending(path: "ImageViewerPreview/data.sqlite3"))
     ContentView()
         .environment(TagLibrary(database: database))
+        .environment(RecentFolders(database: database))
 }
