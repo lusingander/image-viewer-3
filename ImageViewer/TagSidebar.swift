@@ -4,6 +4,7 @@ struct TagSidebar: View {
     @Binding var selection: [Tag.ID: Tag]
     @Environment(FolderTags.self) private var tags
     @Environment(\.defaultMinListRowHeight) private var rowHeight
+    @State private var managing = false
     @State private var renaming: Tag?
     @State private var deleting: Tag?
     @State private var hovered: Tag.ID?
@@ -44,6 +45,7 @@ struct TagSidebar: View {
         }
         .frame(minHeight: empty ? rowHeight : 90, idealHeight: empty ? rowHeight : 200,
                maxHeight: empty ? rowHeight : .infinity)
+        .sheet(isPresented: $managing) { TagManager() }
         .sheet(item: $renaming) { tag in
             RenameTagSheet(tag: tag)
         }
@@ -65,6 +67,16 @@ struct TagSidebar: View {
                 .buttonStyle(.borderless)
                 .help("タグの絞り込みを解除")
             }
+            Menu {
+                Button("タグを管理…") { managing = true }
+            } label: {
+                Label("タグの操作", systemImage: "ellipsis.circle")
+                    .labelStyle(.iconOnly)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("タグの操作")
         }
         .font(.caption)
         .foregroundStyle(.secondary)

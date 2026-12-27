@@ -42,6 +42,10 @@ final class TagLibrary {
         revision += 1
     }
 
+    func tagUsages() async throws -> [TagUsage] {
+        try await database.tagUsages()
+    }
+
     func imageCount(for tag: Tag) async throws -> Int64 {
         try await database.imageCount(for: tag)
     }

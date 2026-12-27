@@ -100,6 +100,34 @@ struct TagManagementTests {
         }
     }
 
+    @Test func managementIncludesUnusedTagsAndCountsAcrossAllFolders() async throws {
+        try await withTestDatabase { store, url in
+            let library = TagLibrary(database: store)
+            let root = url.deletingLastPathComponent()
+            let a = root.appending(path: "a.jpg")
+            let b = root.appending(path: "別/b.jpg")
+            try await library.attach("Tag 10", to: a)
+            try await library.attach("Tag 10", to: b)
+            try await library.attach("Tag 10", to: b)
+            let shared = try #require(try await library.tags(for: a).first)
+            try await library.attach("Tag 2", to: a)
+            let unused = try #require(try await library.tags(for: a).first { $0 != shared })
+            try await library.detach(unused, from: a)
+            #expect(try await library.tags(in: root, recursive: true) == [shared])
+            #expect(try await library.tagUsages() == [
+                TagUsage(tag: unused, imageCount: 0),
+                TagUsage(tag: shared, imageCount: 2)
+            ])
+
+            try await library.rename(unused, to: "Tag 20")
+            let renamed = Tag(id: unused.id, name: "Tag 20")
+            #expect(try await library.tagUsages().last == TagUsage(tag: renamed, imageCount: 0))
+            #expect(try await library.imageCount(for: renamed) == 0)
+            try await library.delete(renamed, expectedCount: 0)
+            #expect(try await library.tagUsages() == [TagUsage(tag: shared, imageCount: 2)])
+        }
+    }
+
     @Test func invalidDuplicateAndStaleChangesDoNotOverwriteTags() async throws {
         try await withTestDatabase { store, url in
             let library = TagLibrary(database: store)

@@ -9,6 +9,12 @@ struct Tag: Identifiable, Equatable {
     }
 }
 
+struct TagUsage: Identifiable, Equatable {
+    let tag: Tag
+    let imageCount: Int64
+    var id: Tag.ID { tag.id }
+}
+
 func normalizedTagName(_ input: String) -> String? {
     let name = input.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
     guard !name.isEmpty, !name.utf8.contains(0) else { return nil }

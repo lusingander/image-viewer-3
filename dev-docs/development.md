@@ -15,6 +15,7 @@ Swift 6 と SwiftUI を使い、SwiftUI で実現できない操作に限り App
 | SQLite | [AppDatabase](../ImageViewerCore/AppDatabase.swift) が接続とテーブルの初期化を担当し、[履歴](../ImageViewerCore/AppDatabase+RecentFolders.swift)と[タグ](../ImageViewerCore/AppDatabase+Tags.swift)の操作を同じ接続で直列化する。 |
 | 最近開いたフォルダ | [WelcomeView](../ImageViewer/WelcomeView.swift) が履歴を表示する。起点を開く処理は ContentView にまとめ、[RecentFolders](../ImageViewerCore/RecentFolders.swift) が保存・消去後に他のウィンドウに更新を通知する。 |
 | タグ | [タグ名の検証](../ImageViewerCore/TagName.swift)を入力欄と DB で共有する。[TagLibrary](../ImageViewerCore/TagLibrary.swift) が保存後に全ウィンドウに通知する。[TagMatches](../ImageViewerCore/ImageFilter.swift) はタグ条件・更新番号・再試行を基に該当パスを再取得する。 |
+| タグの管理 | [左ペイン](../ImageViewer/TagSidebar.swift)と[管理画面](../ImageViewer/TagManager.swift)で[名前変更](../ImageViewer/RenameTagSheet.swift)と[削除確認](../ImageViewer/DeleteTagSheet.swift)を共用する。各ウィンドウの [ImageFilter](../ImageViewerCore/ImageFilter.swift) はタグ ID を使って選択中の名前を更新し、削除時はその条件のみを解除する。 |
 
 走査・画像処理・検索はメインスレッドを塞がないようにする。キャンセルされた処理の結果は破棄する。検索結果を反映する前に、検索条件、走査済み枚数、並び順が現在の一覧と一致することを確認する。
 
@@ -36,6 +37,8 @@ Xcode の共有スキームは `ImageViewer`。リポジトリのルートで実
 - `test-images` を起点に `寒色` を選び、サブフォルダ込みで `05-六角形.gif` を選択する。グリッドとリストの両方で `06-星.png` を右クリックし、「Finder で開く」で `夜` フォルダが開き、「相対パスをコピー」で `寒色/夜/06-星.png` が得られることを確認する。検索欄に `.gif` を入力してからツリーの `暖色` を右クリックし、絶対パスをコピーしても `寒色` と画像の選択、検索条件が維持されることを確認する。
 - グリッドをリサイズした直後に上下キーで同じ列を移動できる。`07-拡大チェック.png` で原寸表示とドラッグを、`寒色/夜` で画像が 1 枚のときの前後移動を確認する。
 - ファイル名昇順で 02・04・06 に同じ未使用のタグを付けて絞り込む。04 を開き、表示中の画像から順にタグを外すと、06、02、検索結果なしの一覧へと移る。手動確認でのタグ編集は通常の DB に保存される。
+- 手動確認には専用の新しいタグを使う。別フォルダの画像 2 枚に同じタグを付け、2 ウィンドウで絞り込む。左ペインで名前を変更し、両方で選択が残ることを確認する。一方で削除確認を開き、他方でタグを外すと、確認した枚数のままでは削除できない。再読み込み後に削除し、他のタグやファイル名の条件が残ることを確認する。
+- 最後の画像から「×」で外したタグが「タグを管理…」で 0 枚と表示され、検索・名前変更・削除ができることを確認する。未使用タグと重複する名前への変更は拒否される。
 
 ## 大量画像での性能確認
 

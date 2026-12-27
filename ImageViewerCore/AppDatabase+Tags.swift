@@ -70,6 +70,17 @@ extension AppDatabase {
         return Tag(id: tag.id, name: name)
     }
 
+    func tagUsages() throws -> [TagUsage] {
+        // Include unused tags and count stored links without visiting the filesystem.
+        try connection().query("""
+            SELECT tags.id, tags.name, COUNT(image_tags.image_id)
+            FROM tags LEFT JOIN image_tags ON image_tags.tag_id = tags.id
+            GROUP BY tags.id
+            """) { row in
+                TagUsage(tag: try Self.readTag(row), imageCount: row.integer(2))
+            }.sorted { Tag.byName($0.tag, $1.tag) }
+    }
+
     func imageCount(for tag: Tag) throws -> Int64 {
         let counts = try connection().query("""
             SELECT (SELECT COUNT(*) FROM image_tags WHERE tag_id = tags.id)
