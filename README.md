@@ -1,22 +1,5 @@
 # image-viewer-3
 
-Apple Silicon 搭載 Mac（macOS 27）向けの画像ビューアです。ローカルのフォルダを開き、元画像を変更せずに閲覧できます。
+A native image viewer for macOS 27 on Apple silicon, with tagging and filename search.
 
-## 起動
-
-`ImageViewer.app` だけで利用できます。Xcode や Homebrew のインストールは不要です。現在のビルドはローカル利用向けのアドホック署名で、Apple の公証を受けていません。入手方法によっては macOS が起動を制限します。[Apple の案内](https://support.apple.com/ja-jp/102445)と[配布方針](dev-docs/distribution.md)を参照してください。
-
-## 操作
-
-- **⌘O** でフォルダを開きます。「サブフォルダを含める」で表示範囲を切り替えられます。
-- グリッドとリストを切り替え、ファイル名・フォルダ・作成日時で並べ替えられます。
-- 一覧上部でファイル名の一部を入力し、左のタグにチェックを付けると、名前が一致し、選んだタグがすべて付いた画像だけを表示します。検索欄の **×** でファイル名の条件を、タグ欄の **解除** でタグの条件を消せます。
-- グリッドでは **← / →** で前後の画像、**↑ / ↓** で上下の行に選択を移動します。未選択時は最初の矢印キーで先頭の画像を選びます。
-- **ダブルクリック** または **Return** で画像を開きます。拡大表示では **← / →** で前後に移動し、**Esc** で一覧に戻ります。
-- 一覧で画像を選択するか拡大表示して、下部の **＋** でタグを付け、**×** で外せます。左のタグ一覧と追加候補は、選択フォルダと「サブフォルダを含める」の設定に連動します。
-
-絞り込み中の **← / →** では検索結果内を移動します。拡大表示で絞り込みに使っているタグを外すと、次の該当画像に移ります。末尾なら前の画像に移り、最後の1枚なら一覧に戻ります。
-
-タグは Mac ごとに `~/Library/Application Support/image-viewer-3/data.sqlite3` に保存します。画像の移動や名前変更には自動追従しません。フォルダを移動した場合は[手動更新の手順](dev-docs/specification.md#フォルダ移動後の手動更新例)を参照してください。
-
-[開発計画と進捗](dev-docs/development-plan.md) · [仕様書](dev-docs/specification.md)
+I built this for personal use and can't guarantee it will work for you.

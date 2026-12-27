@@ -1,95 +1,51 @@
-# 画像ビューア 開発計画
+# 画像ビューアの開発手順
 
-**当初の開発計画（Phase 1〜6）はすべて完了した。** 配布物は `dist/ImageViewer.app`。[配布方針と検証結果](distribution.md)を参照。
+変更する機能の[仕様](specification.md)と影響範囲を確認し、動作を確認できる単位で実装する。各段階でビルドとテストを実行し、確認用の `.app`、試す操作と期待結果、検証済み・未確認の範囲を共有する。GUI はユーザーが手動で確認し、問題があれば同じ段階で修正する。仕様が変わったら仕様書も更新する。
 
-| Phase | 状態 | 範囲 |
-| --- | --- | --- |
-| 1 | 完了 | Xcode プロジェクト、左右分割の初期画面、ビルド・テスト・配布用スクリプト |
-| 2 | 完了 | フォルダ選択、ツリー、再帰走査、サムネイル一覧とサイズ変更 |
-| 3 | 完了 | グリッド・リスト切り替え、並べ替え、拡大表示、前後移動、ズーム・パン |
-| 4 | 完了 | タグの作成・付け外し、タグ一覧、SQLite への保存 |
-| 5 | 完了 | ファイル名検索、タグによる絞り込み |
-| 6 | 完了 | 大量画像での性能確認、配布の検証 |
+## 実装の参照先
 
-## Phase 5　ファイル名検索とタグによる絞り込み
+Swift 6 と SwiftUI を使い、SwiftUI で実現できない操作に限り AppKit を使う。[ImageViewer/](../ImageViewer/) に画面、[ImageViewerCore/](../ImageViewerCore/) にアプリと[単体テスト](../ImageViewerTests/)で共有する処理を置く。
 
-[検索の仕様](specification.md#ファイル名検索とタグによる絞り込み)に沿ってファイル名の部分一致と複数タグの AND 条件を組み合わせた。フォルダ変更時は条件を解除し、再帰設定の変更時は条件を維持する。
-
-[ImageFilter.swift](../ImageViewerCore/ImageFilter.swift) が検索条件とタグに一致するパスの取得を担当する。[ImageBrowser.swift](../ImageViewer/ImageBrowser.swift) は並べ替え済みの全画像を保持し、検索結果を [ImageNavigation.swift](../ImageViewerCore/ImageNavigation.swift) に渡す。検索語、選択タグ、タグの更新番号、再試行、走査済み枚数、並び順を照合して古い結果の反映を防ぐ。DB のテーブル定義は変更していない。
-
-**実行済みの検証**　Debug・Release ビルド、単体テスト 33 件、配布版の署名検証が成功した。[一覧のテスト](../ImageViewerTests/ImageListTests.swift)で同名ファイル、拡張子、大文字・小文字、条件の組み合わせ、並び順、対象外になった画像の選択解除と前後移動を確認した。[一時 DB のテスト](../ImageViewerTests/TagStoreTests.swift)で複数タグ、フォルダ境界、再帰設定、タグ解除、DB ロック後の再試行と検索結果ゼロの区別を確認した。
-
-**ユーザー確認済み**　ユーザーがファイル名検索とタグによる絞り込みを手動で確認し、問題がなかったため Phase 5 を完了した。
-
-### 手動確認手順
-
-確認用のアプリは `dist/ImageViewer.app`。以下では他の画像に付いていない確認用タグを2つ使う。タグの付け外しは通常の DB に保存される。
-
-1. [テスト画像](../test-images/)をサブフォルダ込み、ファイル名の昇順で開く。7 枚のうち `.PNG` で 4 枚（02、04、06、07）に絞られる。検索欄の「×」で 7 枚に戻る。
-2. 02、04、06 に「確認A」を、02、04、06、07 に「確認B」を付ける。左で両方を選び、検索欄に `花` を入力すると 04 だけになる。`.PNG` に変更すると「3 / 7 枚」になる。グリッドとリストを切り替え、降順でも順序と件数を確認する。
-3. 昇順に戻し、02 を開く。左右キーで 02、04、06 だけを移動できる。04 の「確認A」を外すと 06 に、06 からも外すと 02 に移る。02 からも外すと検索結果なしの一覧に戻る。「確認A」は選択中のまま残る。
-4. 左の「解除」で 4 枚、検索欄の「×」で 7 枚に戻る。存在しないファイル名を検索し、「すべての条件を解除」でも 7 枚に戻ることを確認する。
-5. 「確認B」と `.PNG` で絞り込み、「サブフォルダを含める」をオフにすると条件を保ったまま 2 / 3 枚になる。ツリーで「暖色」を選ぶと両条件が消えて 2 枚になる。確認後は必要に応じて「確認B」を外す。
-
-## グリッドの矢印キー操作の確認結果
-
-グリッドの描画時に列数を決め、キー入力のたびに最新の列数を参照する。自動スクロールはグリッドの表示範囲と、ファイル名や選択枠を含むセルの位置から移動量を計算する。
-
-**実行済みの検証**　Debug・Release ビルド、単体テスト 29 件、配布版の署名検証が成功した。[選択移動のテスト](../ImageViewerTests/ImageListTests.swift)で列数を切り替えながらの上下移動を、[スクロール量のテスト](../ImageViewerTests/ImageViewportTests.swift)でセルの一部が切れる場合、表示領域の高さだけが変わる場合、セル全体が収まらない場合を検証した。
-
-**ユーザー確認済み**　ウィンドウのリサイズ直後の上下移動と、選択画像への自動スクロールを修正した。ユーザーが手動で再確認し、どちらも問題がないことを確認した。
-
-## Phase 4 終了時の確認結果
-
-[タグの仕様とテーブル定義](specification.md#タグと画像の対応)に沿って、一覧と拡大表示でタグを編集できるようにした。タグ一覧と追加候補は選択フォルダと再帰設定に連動する。保存先は `~/Library/Application Support/image-viewer-3/data.sqlite3`。タグによる画像の絞り込みは Phase 5 で扱う。
-
-**実行済みの検証**　Debug・Release ビルド、単体テスト 22 件、配布版の署名検証が成功した。Phase 4 で追加した [11 件のテスト](../ImageViewerTests/TagStoreTests.swift) は一時 DB を使い、閲覧だけでは画像が登録されないこと、タグの再読み込みと個別解除、名前の扱い、書き込み失敗時の整合性、ロック解除後の再読み込みを検証した。フォルダの境界、記号を含むパス、再帰設定、ウィンドウごとの候補の独立性も検証した。[パスの一括更新](specification.md#フォルダ移動後の手動更新例)で関連が残り、移動先が重複すると更新全体が取り消されることも確認した。
-
-**ユーザー確認済み**　初回確認後に、グリッド・リストでのタグ編集、「＋」の右端固定、選択フォルダと再帰設定に応じたタグ一覧・追加候補の絞り込みに対応した。修正版をユーザーが手動で再確認し、Phase 4 を完了した。
-
-### 実装時に参照する箇所
-
-| ファイル | 役割と注意点 |
+| 変更箇所 | 実装と注意点 |
 | --- | --- |
-| [TagStore.swift](../ImageViewerCore/TagStore.swift) | SQLite の初期化とタグの取得・更新を直列化する。[SQLiteConnection.swift](../ImageViewerCore/SQLiteConnection.swift) で SQL の実行とトランザクションを管理する。 |
-| [TagLibrary.swift](../ImageViewerCore/TagLibrary.swift) | DB の更新を全ウィンドウに通知し、各ウィンドウの `FolderTags` が対象範囲の候補を取得する。 |
-| [TagSidebar.swift](../ImageViewer/TagSidebar.swift) | タグ追加候補と同じ範囲の一覧と、選択中のタグのチェック・解除。 |
-| [TagEditor.swift](../ImageViewer/TagEditor.swift) | 一覧と拡大表示で共通のタグ欄と追加用ポップオーバー。保存エラーは操作したウィンドウに表示する。 |
-| [ContentView.swift](../ImageViewer/ContentView.swift) | 左ペインのツリーと右ペインの切り替え。フォルダや再帰設定を変えると右ペインが作り直される。 |
-| [ImageBrowser.swift](../ImageViewer/ImageBrowser.swift) | グリッドとリストの選択を共有する。拡大中も一覧を保持し、戻ったときのスクロール位置を維持する。 |
-| [ImageViewerPane.swift](../ImageViewer/ImageViewerPane.swift) | 拡大表示、前後移動、先読み、ズーム操作。タグ編集の対象は現在表示している `position.file`。 |
-| [ImageFile.swift](../ImageViewerCore/ImageFile.swift) | DB のキーには `ImageFile.url.path` を使う。`folderPath` は選択したフォルダを起点にした表示・並べ替え用の文字列。 |
-| [ImageNavigation.swift](../ImageViewerCore/ImageNavigation.swift) | 入力のたびに最新の位置から移動先を決める。連続入力時に描画時点の前後の URL を使い回さない。 |
+| フォルダとウィンドウ | [ContentView](../ImageViewer/ContentView.swift) がウィンドウごとの設定と検索条件を保持する。フォルダや再帰設定の変更時には右ペインを作り直す。[FolderScanner](../ImageViewerCore/FolderScanner.swift) はツリーの子フォルダ取得と画像の走査を担当する。 |
+| 一覧と検索 | [ImageBrowser](../ImageViewer/ImageBrowser.swift) が [ImageList](../ImageViewerCore/ImageFile.swift) に走査結果を順次マージする。ちらつきを抑えるため、グリッドへの反映は初回以降まとめて行う。並べ替え時は大量の行移動を避けるため一覧を再構築し、選択と列幅は外側で保持する。 |
+| 選択と移動 | [ImageNavigation](../ImageViewerCore/ImageNavigation.swift) が入力のたびに最新の選択位置と移動先を求める。リサイズ直後の上下移動と自動スクロールには描画と同じ列数を使う。 |
+| 画像の読み込み | [ThumbnailLoader](../ImageViewerCore/ThumbnailLoader.swift) が Image I/O で縮小し、同時処理数とキャッシュ容量を制限する。[ImageViewerPane](../ImageViewer/ImageViewerPane.swift) は前後の先読みと拡大操作、[ImageViewport](../ImageViewerCore/ImageViewport.swift) は倍率と移動範囲を担当する。 |
+| タグ | [TagStore](../ImageViewerCore/TagStore.swift) が SQLite の操作を直列化し、[TagLibrary](../ImageViewerCore/TagLibrary.swift) が保存後に全ウィンドウに通知する。[TagMatches](../ImageViewerCore/ImageFilter.swift) はタグ条件・更新番号・再試行を基に該当パスを再取得する。 |
 
-`ImageViewerCore/` はアプリと単体テストの両ターゲットに含まれる。DB 操作など UI に依存しない処理はここに置き、[ImageViewerTests/](../ImageViewerTests/) から検証する。
+走査・画像処理・検索はメインスレッドを塞がないようにする。キャンセルされた処理の結果は破棄する。検索結果を反映する前に、検索条件、走査済み枚数、並び順が現在の一覧と一致することを確認する。
 
-## Phase 6　性能と配布
+## ビルドとテスト
 
-1. **Phase 6-1　性能計測（完了）**　[計測スクリプト](../scripts/benchmark.sh)で直下 1 万枚・直下 5 万枚・100 フォルダに分散した 5 万枚を各 3 回計測した。初回表示とスクロールはユーザーの許容範囲だった。修正後に Debug・Release ビルド、単体テスト、配布版の署名検証が成功した。[修正版の再確認](performance.md#修正版の再確認)で、並べ替え時の応答停止と走査中のちらつきの両方に改善が見られた。
-2. **Phase 6-2　タグ検索の高速化（完了）**　[ImageList.filtered](../ImageViewerCore/ImageFile.swift) で絶対パスの照合を高速化した。直下 5 万枚の 2 タグ検索は中央値 299 ms から 33 ms に短縮した。Debug・Release ビルド、単体テスト 34 件、配布版の署名検証が成功した。[ユーザーの手動確認](performance.md#タグ検索の高速化)でも問題は報告されなかった。
-3. **Phase 6-3　配布の検証（完了）**　ローカル利用向けにアドホック署名を維持し、公証は行わない。Debug・Release ビルドと単体テスト 34 件が成功した。配布版の構成、依存先、署名は検証済み。一般配布向け診断は公証チケット不足で不合格だった。[配布方針と検証結果](distribution.md)を参照。
+Xcode の共有スキームは `ImageViewer`。リポジトリのルートで実行する。
 
-**ユーザー確認結果**　配布版の動作に問題は報告されなかった。同じ Apple Account を使う別の Mac にコピーしたアプリも正常に動作した。外付け SSD と異なる Apple Account での動作は未確認。
-
-## 開発と確認の手順
-
-Xcode の共有スキームは `ImageViewer`。リポジトリのルートから次のコマンドを実行する。
-
-| コマンド | 用途 |
+| コマンド | 内容 |
 | --- | --- |
-| `scripts/build.sh` | Debug 版をビルドする。 |
-| `scripts/test.sh` | Swift Testing の単体テストを実行する。失敗時は非ゼロで終了する。 |
-| `scripts/package.sh` | Release 版の `dist/ImageViewer.app` を生成する。コピー前後に同梱物、対象環境、リンク先、署名を検証する。 |
-| `scripts/verify-package.sh dist/ImageViewer.app` | 既存の配布物を再ビルドせずに検証する。 |
+| `scripts/build.sh` | Debug 版を `build/DerivedData/Build/Products/Debug/ImageViewer.app` に生成 |
+| `scripts/test.sh` | Swift Testing の単体テストを実行。データ保存、複雑な分岐、不具合の再発防止を優先する |
+| `scripts/package.sh` | Release 版を `dist/ImageViewer.app` に生成し、コピー前後に検証 |
+| `scripts/verify-package.sh dist/ImageViewer.app` | 既存のアプリの同梱物、対象 OS、アーキテクチャ、直接リンク先、署名を検証 |
 
-- 実装変更後はビルドと単体テストを実行する。自動テストはデータ保存、複雑な条件、不具合の再発防止を優先し、網羅率の目標は設けない。
-- GUI はユーザーが手動で確認する。エージェントによる画面操作、GUI 自動テスト、スクリーンショット取得は行わない。
-- 各段階で確認用の `.app`、代表的な操作と期待結果、実行済みの検証と未確認事項を提示する。問題があれば同じ段階で修正し、ユーザーの了承後に次の段階へ進む。
-- コード内のコメントは英語、コミットメッセージは簡潔な日本語で書く。仕様や進捗が変わったら[仕様書](specification.md)と本計画の該当箇所を更新する。
+### 変更箇所に応じた手動確認
 
-## Phase 3 終了時の確認結果
+- [test-images/](../test-images/) を開くと、サブフォルダ込みで 7 枚、直下のみで 3 枚。サブフォルダ込みで `.PNG` を検索すると 4 枚。グリッドとリストの切り替えや並べ替えでも選択が残る。
+- グリッドをリサイズした直後に上下キーで同じ列を移動できる。`07-拡大チェック.png` で原寸表示とドラッグを、`寒色/夜` で画像が 1 枚のときの前後移動を確認する。
+- ファイル名昇順で 02・04・06 に同じ未使用のタグを付けて絞り込む。04 を開き、表示中の画像から順にタグを外すと、06、02、検索結果なしの一覧へと移る。手動確認でのタグ編集は通常の DB に保存される。
 
-- Debug・Release ビルド、単体テスト 11 件、配布版の署名検証が成功した。テスト画像 7 枚で、3 種類の並べ替えそれぞれの昇順・降順で前後移動の処理を確認した。
-- 左右キーの連続入力に対応する修正と、リストの「フォルダ」列の追加をユーザーが手動確認済み。数万枚での性能と別の Mac への配布は Phase 6 で確認する。
+## 大量画像での性能確認
 
-[手動確認用の画像](../test-images/) は計 7 枚。起点を `test-images` にすると、サブフォルダ込みで 7 枚、直下のみで 3 枚になる。`寒色/夜` は 1 枚だけのときの前後移動、`07-拡大チェック.png` は原寸表示とドラッグの確認に使える。
+初回のみ `scripts/benchmark.sh generate` でテスト画像を複製し、専用 DB とともに `build/benchmark/` に生成する（約 3 GiB）。通常のタグ DB は使わない。生成済みのデータは再利用できる。リポジトリを移動すると DB 内の絶対パスが一致しなくなるため、生成先を退避して再生成する。
+
+`scripts/benchmark.sh run` は直下 1 万枚、直下 5 万枚、100 フォルダ × 500 枚の 3 条件を各 3 回計測し、CSV を標準出力に書き出す。変更前後を同じ環境で測り、条件ごとの中央値を比較する。
+
+- 初回バッチ取得、一覧更新を含む走査、キャンセル、並べ替え、ファイル名検索、タグ検索、常駐メモリを測る。タグ検索時間には DB からのパス取得と全画像との照合を含む。[計測コード](../scripts/benchmark/Measure.swift)を参照。
+- 画面描画や画像デコードは計測対象外。走査中もスクロールや並べ替えができ、フォルダを切り替えると前の画像が混ざらないことを手動で確認する。`nested50k` で `MATCH` を検索すると 5,000 / 50,000 枚になる。
+
+## 配布と CI
+
+配布物はアドホック署名した `ImageViewer.app` 単体。公証は行わない。入手経路によっては macOS が起動を制限する。[Apple の案内](https://support.apple.com/ja-jp/102445)を参照。リソースを追加するときは[配布物の許可リスト](../scripts/verify-package.sh)も更新する。
+
+GitHub の **Actions → [Build ImageViewer](../.github/workflows/build.yml) → Run workflow** から手動で実行する。単体テストと Release ビルド、ZIP 展開後の検証が成功すると、実行結果の **Artifacts** から `ImageViewer-macOS-arm64.zip` を 30 日間取得できる。公開リポジトリでは他の利用者もダウンロードできるため、個人データを含めない。
+
+アクションの `uses:` を変更したら、[`gh actions-lock`](https://github.com/github/gh-actions-lock) で [actions.lock](../.github/workflows/actions.lock) を再生成し、`gh actions-lock --verify` で検証する。ワークフローとロックファイルの差分を確認し、一緒にコミットする。
