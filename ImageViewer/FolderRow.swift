@@ -45,10 +45,15 @@ struct FolderRow: View {
     }
 
     private var label: some View {
-        Label(folder.lastPathComponent, systemImage: "folder")
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .help(folder.path)
+        Label {
+            Text(folder.lastPathComponent)
+                .fontWeight(.regular)
+        } icon: {
+            Image(systemName: "folder")
+        }
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .help(folder.path)
     }
 
     private func loadChildren() async {
