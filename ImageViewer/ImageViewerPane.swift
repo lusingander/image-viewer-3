@@ -6,6 +6,7 @@ struct ImageViewerPane: View {
     let loader: ThumbnailLoader
     let move: (ImageNavigation.Direction) -> Void
     let close: () -> Void
+    @Environment(\.isEnabled) private var enabled
     @FocusState private var focused: Bool
     @State private var addingTag = false
 
@@ -51,6 +52,9 @@ struct ImageViewerPane: View {
         }
         .onChange(of: addingTag) {
             if !addingTag { focused = true }
+        }
+        .onChange(of: enabled) {
+            if enabled, !addingTag { focused = true }
         }
         .onKeyPress(keys: [.leftArrow, .rightArrow], phases: [.down, .repeat]) { key in
             guard !addingTag else { return .ignored }

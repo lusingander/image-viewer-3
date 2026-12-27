@@ -8,6 +8,7 @@ struct ContentView: View {
     @State private var selection: URL?
     @State private var revision = 0
     @State private var settings = BrowserSettings()
+    @State private var filter = ImageFilter()
     @Environment(TagLibrary.self) private var library
     @State private var folderTags = FolderTags()
     @State private var tagEdits = TagEdits()
@@ -30,14 +31,14 @@ struct ContentView: View {
                 .id(revision)
                 .listStyle(.sidebar)
                 .frame(minHeight: 120)
-                TagSidebar()
+                TagSidebar(selection: $filter.tags)
                     .frame(minHeight: 90, idealHeight: 200)
             }
             .navigationSplitViewColumnWidth(min: 160, ideal: 220, max: 360)
         } detail: {
             Group {
                 if let folder = selection ?? root {
-                    ImageBrowser(folder: folder, settings: $settings)
+                    ImageBrowser(folder: folder, settings: $settings, filter: $filter)
                         .navigationTitle(folder.lastPathComponent)
                         .id(folder)
                         .id(settings.recursive)
@@ -60,6 +61,7 @@ struct ContentView: View {
         .frame(minWidth: 560, minHeight: 360)
         .environment(tagEdits)
         .environment(folderTags)
+        .onChange(of: selection ?? root) { filter = ImageFilter() }
         .task(id: request) { await folderTags.load(request, from: library) }
         .fileImporter(isPresented: $isChoosingFolder, allowedContentTypes: [.folder]) { result in
             switch result {

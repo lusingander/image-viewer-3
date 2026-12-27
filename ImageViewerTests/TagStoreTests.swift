@@ -124,6 +124,37 @@ struct TagStoreTests {
         }
     }
 
+    @Test func failedTagSearchCanRetryAndDistinguishesAnEmptyResult() async throws {
+        try await withStore { _, url in
+            let folder = url.deletingLastPathComponent()
+            let image = folder.appending(path: "春.jpg")
+            let library = TagLibrary(url: url)
+            let matches = TagMatches()
+            try await library.attach("風景", to: image)
+            let query = TagMatches.Query(tags: ["風景"], revision: library.revision, retry: 0)
+            let db = try SQLiteConnection(url: url)
+            try db.execute("BEGIN EXCLUSIVE")
+            await matches.load(query, in: folder, recursive: true, from: library)
+            #expect(matches.loadError != nil)
+            #expect(!matches.ready(for: query))
+            #expect(matches.ready(for: nil))
+            try db.execute("ROLLBACK")
+
+            let retry = TagMatches.Query(tags: query.tags, revision: library.revision, retry: 1)
+            await matches.load(retry, in: folder, recursive: true, from: library)
+            #expect(matches.loadError == nil)
+            #expect(matches.ready(for: retry))
+            #expect(matches.paths == [image.path])
+            try await library.detach("風景", from: image)
+            let updated = TagMatches.Query(tags: query.tags, revision: library.revision, retry: 1)
+            #expect(!matches.ready(for: updated))
+            await matches.load(updated, in: folder, recursive: true, from: library)
+            #expect(matches.ready(for: updated))
+            #expect(matches.paths == [])
+            #expect(matches.loadError == nil)
+        }
+    }
+
     @Test func rootScopeDoesNotDuplicateTheSeparator() async throws {
         try await withStore { store, _ in
             let root = URL(filePath: "/", directoryHint: .isDirectory)

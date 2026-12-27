@@ -12,6 +12,37 @@ struct BrowserSettings {
 struct ImageBrowser: View {
     let folder: URL
     @Binding var settings: BrowserSettings
+    @Binding var filter: ImageFilter
+
+    @Environment(TagLibrary.self) private var library
+    @Environment(FolderTags.self) private var folderTags
+    @State private var allImages = ImageList()
+    @State private var matches = TagMatches()
+    @State private var applied: Search?
+    @FocusState private var searching: Bool
+
+    private struct Search: Equatable {
+        let filename: String
+        let query: TagMatches.Query?
+        let count: Int
+        let sort: ImageSort
+    }
+
+    private var tagQuery: TagMatches.Query? {
+        guard !filter.tags.isEmpty else { return nil }
+        return TagMatches.Query(tags: filter.tags, revision: library.revision, retry: folderTags.retry)
+    }
+
+    private var search: Search? {
+        let query = tagQuery
+        guard matches.ready(for: query) else { return nil }
+        return Search(filename: filter.filename, query: query, count: allImages.files.count, sort: allImages.sort)
+    }
+
+    private var changingFilter: Bool {
+        guard let applied else { return false }
+        return applied.filename != filter.filename || applied.query != tagQuery
+    }
 
     @State private var loader = ThumbnailLoader()
     @State private var navigation = ImageNavigation()
@@ -49,6 +80,7 @@ struct ImageBrowser: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Divider()
                 TagEditor(image: displayed == nil ? navigation.selected : nil, adding: $addingTag)
+                    .disabled(changingFilter)
                 statusBar
             }
             .opacity(displayed == nil ? 1 : 0)
@@ -58,10 +90,11 @@ struct ImageBrowser: View {
                 if let position = navigation.position {
                     ImageViewerPane(position: position, loader: loader,
                                     move: navigation.move, close: navigation.close)
+                        .disabled(changingFilter)
                 }
             }
             .onChange(of: displayed) { old, new in
-                guard new == nil, let last = old else { return }
+                guard new == nil, let last = old, list.position(of: last) != nil else { return }
                 resultsFocused = true
                 if navigation.selected != last {
                     navigation.selected = last
@@ -75,15 +108,69 @@ struct ImageBrowser: View {
             .onChange(of: addingTag) {
                 if !addingTag, displayed == nil { resultsFocused = true }
             }
-            .onChange(of: list.sort) {
-                if let selected = navigation.selected { proxy.scrollTo(selected, anchor: .center) }
+            .onChange(of: applied) { old, new in
+                guard displayed == nil else { return }
+                let tagsChanged = old?.query?.tags != new?.query?.tags
+                if tagsChanged, !searching, !addingTag { resultsFocused = true }
+                guard let selected = navigation.selected,
+                      old?.sort != new?.sort || old?.filename != new?.filename || tagsChanged
+                else { return }
+                proxy.scrollTo(selected, anchor: .center)
             }
         }
         .task { await scan() }
         .task(id: settings.sort) { await reorder() }
+        .task(id: tagQuery) { [tagQuery] in
+            guard tagQuery == self.tagQuery else { return }
+            await matches.load(tagQuery, in: folder, recursive: settings.recursive, from: library)
+            if !Task.isCancelled, matches.loadError != nil, tagQuery == self.tagQuery {
+                navigation.list = ImageList()
+                applied = nil
+            }
+        }
+        .task(id: search) { [search] in
+            if let search { await apply(search) }
+        }
     }
 
     private var controls: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                searchField.frame(minWidth: 175, idealWidth: 210, maxWidth: 360)
+                displayControls
+            }
+            VStack {
+                searchField
+                displayControls
+            }
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("ファイル名を検索", text: $filter.filename)
+                .textFieldStyle(.plain)
+                .focused($searching)
+                .onSubmit { resultsFocused = true }
+                .onExitCommand { filter.filename = "" }
+            if !filter.filename.isEmpty {
+                Button("ファイル名の検索を解除", systemImage: "xmark.circle.fill") {
+                    filter.filename = ""
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
+    }
+
+    private var displayControls: some View {
         HStack {
             Picker("表示形式", selection: $settings.mode) {
                 Label("グリッド", systemImage: "square.grid.2x2").tag(BrowserSettings.Mode.grid)
@@ -119,22 +206,37 @@ struct ImageBrowser: View {
                 .toggleStyle(.checkbox)
                 .fixedSize()
         }
-        .padding(.horizontal)
-        .padding(.vertical, 10)
     }
 
     @ViewBuilder private var results: some View {
         if let scanError {
             ContentUnavailableView("フォルダを読み込めません", systemImage: "folder.badge.questionmark",
                                    description: Text(scanError))
+        } else if let tagError = matches.loadError, !filter.tags.isEmpty {
+            ContentUnavailableView {
+                Label("タグで絞り込めません", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(tagError)
+            } actions: {
+                Button("再読み込み") { folderTags.retry += 1 }
+                Button("タグの絞り込みを解除") { filter.tags.removeAll() }
+            }
         } else if list.files.isEmpty && scanning {
             ProgressView("画像を探しています…")
-        } else if list.files.isEmpty && failureCount > 0 {
+        } else if allImages.files.isEmpty && failureCount > 0 {
             ContentUnavailableView("表示できる画像がありません", systemImage: "exclamationmark.triangle",
                                    description: Text("読み込めなかった項目があります。"))
-        } else if list.files.isEmpty {
+        } else if allImages.files.isEmpty {
             ContentUnavailableView("画像が見つかりません", systemImage: "photo.on.rectangle",
                                    description: Text("表示できる形式の画像がありません。"))
+        } else if list.files.isEmpty && (search == nil || applied != search) {
+            ProgressView("絞り込んでいます…")
+        } else if list.files.isEmpty {
+            ContentUnavailableView {
+                Label("検索結果がありません", systemImage: "magnifyingglass")
+            } actions: {
+                Button("すべての条件を解除") { filter = ImageFilter() }
+            }
         } else {
             Group {
                 switch settings.mode {
@@ -147,8 +249,9 @@ struct ImageBrowser: View {
                 case .list: table.focused($resultsFocused)
                 }
             }
+            .disabled(changingFilter)
             .onKeyPress(.return) {
-                guard let selected = navigation.selected, displayed == nil, !addingTag else { return .ignored }
+                guard let selected = navigation.selected, displayed == nil, !addingTag, !searching else { return .ignored }
                 navigation.open(selected)
                 return .handled
             }
@@ -189,14 +292,14 @@ struct ImageBrowser: View {
         .focusable()
         .focusEffectDisabled()
         .focused($resultsFocused)
-        .onAppear { resultsFocused = true }
+        .onAppear { if !searching { resultsFocused = true } }
         .onChange(of: layout, initial: true) {
             // Key repeats must read the latest layout even if the handler predates a resize.
             activeGrid = layout
             revealGridSelection()
         }
         .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], phases: [.down, .repeat]) { key in
-            guard displayed == nil, !addingTag, let activeGrid,
+            guard displayed == nil, !addingTag, !searching, let activeGrid,
                   key.modifiers.intersection([.command, .control, .option, .shift]).isEmpty
             else { return .ignored }
             let direction: ImageNavigation.GridDirection
@@ -267,7 +370,7 @@ struct ImageBrowser: View {
     private var statusBar: some View {
         HStack {
             if scanning { ProgressView().controlSize(.small) }
-            Text(scanning ? "走査中  \(list.files.count) 枚" : "\(list.files.count) 枚")
+            Text(status)
                 .monospacedDigit()
             Spacer()
             if settings.mode == .grid {
@@ -288,13 +391,36 @@ struct ImageBrowser: View {
         .padding(.vertical, 8)
     }
 
-    private func reorder() async {
-        guard list.sort != settings.sort else { return }
+    private var status: String {
+        let prefix = scanning ? "走査中  " : ""
+        if !filter.tags.isEmpty, matches.loadError != nil { return "\(prefix)全 \(allImages.files.count) 枚" }
+        if changingFilter || search == nil { return "\(prefix)絞り込み中…" }
+        if filter.isActive { return "\(prefix)\(list.files.count) / \(allImages.files.count) 枚" }
+        return "\(prefix)\(allImages.files.count) 枚"
+    }
+
+    private func apply(_ request: Search) async {
+        guard request == search else { return }
         do {
-            let sorted = try await list.updating(sort: settings.sort)
+            let paths = request.query == nil ? nil : matches.paths
+            let result = try await allImages.filtered(filename: request.filename, paths: paths)
+            guard !Task.isCancelled, request == search else { return }
+            navigation.list = result
+            applied = request
+        } catch is CancellationError {
+            return
+        } catch {
+            scanError = error.localizedDescription
+        }
+    }
+
+    private func reorder() async {
+        guard allImages.sort != settings.sort else { return }
+        do {
+            let sorted = try await allImages.updating(sort: settings.sort)
             // A newer batch already includes the requested order.
-            if !Task.isCancelled, sorted.sort == settings.sort, sorted.files.count == list.files.count {
-                navigation.list = sorted
+            if !Task.isCancelled, sorted.sort == settings.sort, sorted.files.count == allImages.files.count {
+                allImages = sorted
             }
         } catch is CancellationError {
             return
@@ -306,17 +432,17 @@ struct ImageBrowser: View {
     private func scan() async {
         guard scanning else { return }
         // Discard partial results if SwiftUI restarts an interrupted scan.
-        navigation.list = ImageList()
+        allImages = ImageList()
         failureCount = 0
         firstFailure = nil
         do {
             try await FolderScanner.scan(in: folder, recursive: settings.recursive) { batch in
                 // Retry the same batch if the user changed the order while sorting.
                 while true {
-                    let updated = try await list.updating(with: batch.images, sort: settings.sort)
+                    let updated = try await allImages.updating(with: batch.images, sort: settings.sort)
                     try Task.checkCancellation()
                     if updated.sort == settings.sort {
-                        navigation.list = updated
+                        allImages = updated
                         break
                     }
                 }
