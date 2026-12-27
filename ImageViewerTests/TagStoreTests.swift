@@ -77,6 +77,70 @@ struct TagStoreTests {
         }
     }
 
+    @Test func folderScopeUsesLiteralPathsAndDirectoryBoundaries() async throws {
+        try await withStore { store, url in
+            let root = url.deletingLastPathComponent()
+            let folder = root.appending(path: "旅_A%[1]'")
+            let direct = folder.appending(path: "夜 景.png")
+            let nested = folder.appending(path: "春/京都/朝.png")
+            try await store.attach("A", to: direct)
+            try await store.attach("A", to: nested)
+            try await store.attach("B", to: nested)
+            for neighbor in ["旅_A%[1]'集", "旅_A%[1]'0", "旅-A2[1]'", "旅_a%[1]'"] {
+                try await store.attach("C", to: root.appending(path: neighbor + "/夜 景.png"))
+            }
+
+            // None of the tagged files exist on disk. The database alone defines the scope.
+            #expect(try await store.tags(in: folder, recursive: false) == ["A"])
+            #expect(try await store.tags(in: folder, recursive: true) == ["A", "B"])
+            #expect(try await store.tags(in: root, recursive: false).isEmpty)
+            #expect(try await store.tags(in: root, recursive: true) == ["A", "B", "C"])
+            try await store.detach("A", from: direct)
+            #expect(try await store.tags(in: folder, recursive: false).isEmpty)
+            #expect(try await store.tags(in: folder, recursive: true) == ["A", "B"])
+        }
+    }
+
+    @Test func rootScopeDoesNotDuplicateTheSeparator() async throws {
+        try await withStore { store, _ in
+            let root = URL(filePath: "/", directoryHint: .isDirectory)
+            try await store.attach("A", to: root.appending(path: "a.jpg"))
+            try await store.attach("B", to: root.appending(path: "folder/b.jpg"))
+            #expect(try await store.tags(in: root, recursive: false) == ["A"])
+            #expect(try await store.tags(in: root, recursive: true) == ["A", "B"])
+        }
+    }
+
+    @Test func windowsUseIndependentScopesAndShareCommittedUpdates() async throws {
+        try await withStore { _, url in
+            let library = TagLibrary(url: url)
+            let first = FolderTags()
+            let second = FolderTags()
+            let root = url.deletingLastPathComponent()
+            let child = root.appending(path: "旅行")
+            let image = child.appending(path: "a.jpg")
+            @MainActor func request(_ folder: URL?, recursive: Bool = false) -> FolderTags.Request {
+                FolderTags.Request(folder: folder, recursive: recursive, revision: library.revision, retry: 0)
+            }
+            try await library.attach("A", to: root.appending(path: "b.jpg"))
+            try await library.attach("B", to: image)
+            await first.load(request(root), from: library)
+            await second.load(request(child), from: library)
+            #expect(first.names == ["A"])
+            #expect(second.names == ["B"])
+            await first.load(request(root, recursive: true), from: library)
+            #expect(first.names == ["A", "B"])
+            #expect(second.names == ["B"])
+            try await library.detach("B", from: image)
+            await first.load(request(root, recursive: true), from: library)
+            await second.load(request(child), from: library)
+            #expect(first.names == ["A"])
+            #expect(second.names == [])
+            await first.load(request(nil), from: library)
+            #expect(first.names == [])
+        }
+    }
+
     @Test func folderTagsCanRetryAfterDatabaseLockIsReleased() async throws {
         try await withStore { store, url in
             try await store.attach("旅行", to: url.appendingPathExtension("jpg"))
