@@ -18,7 +18,7 @@ final class TagEdits {
 }
 
 struct TagEditor: View {
-    let image: URL
+    let image: URL?
     @Binding var adding: Bool
     @Environment(TagLibrary.self) private var library
     @Environment(TagEdits.self) private var edits
@@ -28,7 +28,7 @@ struct TagEditor: View {
     @State private var retry = 0
 
     private struct Request: Equatable {
-        let image: URL
+        let image: URL?
         let revision: Int
         let retry: Int
     }
@@ -39,7 +39,7 @@ struct TagEditor: View {
             Image(systemName: "tag")
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("タグ")
-            if let error = library.loadError ?? (loadedImage == image ? loadError : nil) {
+            if image != nil, let error = library.loadError ?? (loadedImage == image ? loadError : nil) {
                 Text("タグを読み込めません: \(error)")
                     .lineLimit(1)
                     .help(error)
@@ -50,7 +50,7 @@ struct TagEditor: View {
                         retry += 1
                     }
                 }
-            } else if let tags {
+            } else if let image, let tags {
                 if tags.isEmpty {
                     Text("タグなし").foregroundStyle(.secondary)
                 } else {
@@ -71,7 +71,7 @@ struct TagEditor: View {
                 .help("タグを追加")
                 .disabled(tags == nil || library.names == nil)
                 .popover(isPresented: $adding) {
-                    if let tags, let names = library.names {
+                    if let image, let tags, let names = library.names {
                         TagPicker(names: names, attached: Set(tags)) { name in
                             adding = false
                             edits.save(for: image) { [library, image] in
@@ -85,7 +85,14 @@ struct TagEditor: View {
         .frame(height: 36)
         .padding(.horizontal, 12)
         .background(.bar)
+        .onChange(of: image) { adding = false }
         .task(id: Request(image: image, revision: library.revision, retry: retry)) {
+            guard let image else {
+                loadedImage = nil
+                attached = nil
+                loadError = nil
+                return
+            }
             guard library.names != nil else { return }
             do {
                 let names = try await library.tags(for: image)

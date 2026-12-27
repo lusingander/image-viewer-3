@@ -16,6 +16,7 @@ struct ImageBrowser: View {
     @State private var loader = ThumbnailLoader()
     @State private var navigation = ImageNavigation()
     @State private var selected: URL?
+    @State private var addingTag = false
     @State private var scanning = true
     @State private var scanError: String?
     @State private var failureCount = 0
@@ -44,6 +45,7 @@ struct ImageBrowser: View {
                 results
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Divider()
+                TagEditor(image: displayed == nil ? selected : nil, adding: $addingTag)
                 statusBar
             }
             .opacity(displayed == nil ? 1 : 0)
@@ -66,6 +68,9 @@ struct ImageBrowser: View {
             .onChange(of: settings.mode) {
                 resultsFocused = true
                 if let selected { proxy.scrollTo(selected, anchor: .center) }
+            }
+            .onChange(of: addingTag) {
+                if !addingTag, displayed == nil { resultsFocused = true }
             }
             .onChange(of: list.sort) {
                 if let selected { proxy.scrollTo(selected, anchor: .center) }
@@ -136,7 +141,7 @@ struct ImageBrowser: View {
             }
             .focused($resultsFocused)
             .onKeyPress(.return) {
-                guard let selected, displayed == nil else { return .ignored }
+                guard let selected, displayed == nil, !addingTag else { return .ignored }
                 navigation.open(selected)
                 return .handled
             }
