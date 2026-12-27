@@ -14,6 +14,7 @@ struct ImageViewerPane: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Button("一覧に戻る", systemImage: "chevron.backward", action: close)
+                    .labelStyle(.iconOnly)
                     .keyboardShortcut(addingTag ? nil : .cancelAction)
                     .help("一覧に戻る（Esc）")
                 Text(position.file.name)
@@ -125,19 +126,23 @@ private struct ImageDetail: View {
     private func zoomControls(_ viewport: ImageViewport?) -> some View {
         let scale = viewport.map { $0.limited((zoom ?? $0.fit) * magnification) }
         return HStack {
-            Button("全体表示") {
+            Button("全体表示", systemImage: "arrow.up.left.and.arrow.down.right.rectangle") {
                 zoom = nil
                 offset = .zero
             }
+            .labelStyle(.iconOnly)
+            .help("全体表示")
             Button("100%") {
                 zoom = 1
                 offset = .zero
             }
+            .help("原寸表示（100%）")
             Spacer()
             Button("縮小", systemImage: "minus.magnifyingglass") {
                 if let viewport { changeZoom(by: 0.8, in: viewport) }
             }
             .labelStyle(.iconOnly)
+            .help("縮小")
             .disabled(scale == viewport?.limited(0))
             Text(scale.map { Double($0).formatted(.percent.precision(.fractionLength(0))) } ?? "—")
                 .monospacedDigit()
@@ -146,6 +151,7 @@ private struct ImageDetail: View {
                 if let viewport { changeZoom(by: 1.25, in: viewport) }
             }
             .labelStyle(.iconOnly)
+            .help("拡大")
             .disabled(scale == viewport?.limited(.infinity))
         }
         .padding(.horizontal, 12)
