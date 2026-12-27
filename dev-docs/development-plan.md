@@ -1,6 +1,6 @@
 # 画像ビューア 開発計画
 
-**Phase 4「タグの編集と永続化」を実装し、ユーザー確認待ち。** Phase 3 までユーザー確認済み。Phase 4 の確認が完了してから Phase 5 に進む。
+**Phase 4「タグの編集と永続化」の初回確認後にタグ欄と候補を改善し、再確認待ち。** Phase 3 までユーザー確認済み。Phase 4 の確認が完了してから Phase 5 に進む。
 
 | Phase | 状態 | 範囲 |
 | --- | --- | --- |
@@ -13,25 +13,25 @@
 
 ## Phase 4 の確認
 
-[タグの仕様とテーブル定義](specification.md#タグと画像の対応)に沿って、タグの作成・付与・解除と全タグの一覧を実装した。保存先は `~/Library/Application Support/image-viewer-3/data.sqlite3`。タグによる絞り込みは Phase 5 で扱う。
+[タグの仕様とテーブル定義](specification.md#タグと画像の対応)に沿って、一覧と拡大表示でタグを編集できるようにした。タグ一覧と追加候補は選択フォルダと再帰設定に連動する。保存先は `~/Library/Application Support/image-viewer-3/data.sqlite3`。タグによる画像の絞り込みは Phase 5 で扱う。
 
-**実行済みの検証**　Debug・Release ビルド、単体テスト 19 件、配布版の署名検証が成功した。追加した [8 件のテスト](../ImageViewerTests/TagStoreTests.swift) は一時 DB を使い、閲覧だけでは画像が登録されないこと、タグの再読み込みと個別解除、名前の扱い、書き込み失敗時の整合性、ロック解除後の再読み込みを検証した。[パスの一括更新](specification.md#フォルダ移動後の手動更新例)で関連が残り、移動先が重複すると更新全体が取り消されることも確認した。
+**実行済みの検証**　Debug・Release ビルド、単体テスト 22 件、配布版の署名検証が成功した。Phase 4 で追加した [11 件のテスト](../ImageViewerTests/TagStoreTests.swift) は一時 DB を使い、閲覧だけでは画像が登録されないこと、タグの再読み込みと個別解除、名前の扱い、書き込み失敗時の整合性、ロック解除後の再読み込みを検証した。フォルダの境界、記号を含むパス、再帰設定、ウィンドウごとの候補の独立性も検証した。[パスの一括更新](specification.md#フォルダ移動後の手動更新例)で関連が残り、移動先が重複すると更新全体が取り消されることも確認した。
 
-**手動確認待ち**　`dist/ImageViewer.app` で [test-images](../test-images/) を開き、次の操作を試す。実際の保存先を使った再起動と画面上の動作は未確認。
+**再確認待ち**　更新した `dist/ImageViewer.app` で [test-images](../test-images/) を開き、次の操作を試す。
 
-1. `01-丸.jpg` の拡大表示で「＋」から「図形」と「お気に入り」を付ける。左下の一覧に両方が表示される。
-2. `02-ひし形.png` に移動し、既存の「図形」を選ぶ。アプリを終了し、再起動して同じフォルダを開く。丸に 2 つ、ひし形に 1 つのタグが残る。
-3. 丸から「図形」を外す。丸の「お気に入り」とひし形の「図形」が残る。左右キーを連続入力しても表示中の画像とタグが一致する。
-4. 「＋」で文字を入力し、左右キーでカーソルを動かす。Esc で入力欄だけが閉じ、左右キーで画像を移動できる。もう一度 Esc を押すと一覧に戻る。
+1. 画像未選択時はタグ欄に案内文がなく、右端の「＋」が無効になる。グリッドで画像を選び、タグを追加する。リストに切り替えても同じ画像のタグが表示され、「×」で外せる。
+2. `寒色/夜/06-星.png` だけに新しいタグを付ける。起点で「サブフォルダを含める」をオフにすると左の一覧と直下の画像の追加候補から消え、オンにすると再び表示される。`暖色` には表示されない。
+3. 拡大表示でタグの有無が異なる画像を左右キーで連続移動する。「＋」が右端に留まり、前の画像のタグが残らない。拡大・移動した後に次の画像を開くと全体表示に戻る。
+4. 一覧と拡大表示の両方で、タグ入力中の左右キーでカーソルが動き、Esc で入力欄だけが閉じる。
 
 ### 実装時に参照する箇所
 
 | ファイル | 役割と注意点 |
 | --- | --- |
 | [TagStore.swift](../ImageViewerCore/TagStore.swift) | SQLite の初期化とタグの取得・更新を直列化する。[SQLiteConnection.swift](../ImageViewerCore/SQLiteConnection.swift) で SQL の実行とトランザクションを管理する。 |
-| [TagLibrary.swift](../ImageViewerCore/TagLibrary.swift) | 全ウィンドウでタグ一覧を共有し、保存成功後に表示中の画像のタグを再取得できるようにする。 |
-| [TagSidebar.swift](../ImageViewer/TagSidebar.swift) | フォルダ選択とは独立した全タグの一覧。 |
-| [TagEditor.swift](../ImageViewer/TagEditor.swift) | 拡大表示のタグ欄と追加用ポップオーバー。保存エラーは操作したウィンドウに表示する。 |
+| [TagLibrary.swift](../ImageViewerCore/TagLibrary.swift) | DB の更新を全ウィンドウに通知し、各ウィンドウの `FolderTags` が対象範囲の候補を取得する。 |
+| [TagSidebar.swift](../ImageViewer/TagSidebar.swift) | タグ追加候補と同じ範囲の一覧。 |
+| [TagEditor.swift](../ImageViewer/TagEditor.swift) | 一覧と拡大表示で共通のタグ欄と追加用ポップオーバー。保存エラーは操作したウィンドウに表示する。 |
 | [ContentView.swift](../ImageViewer/ContentView.swift) | 左ペインのツリーと右ペインの切り替え。フォルダや再帰設定を変えると右ペインが作り直される。 |
 | [ImageBrowser.swift](../ImageViewer/ImageBrowser.swift) | グリッドとリストの選択を共有する。拡大中も一覧を保持し、戻ったときのスクロール位置を維持する。 |
 | [ImageViewerPane.swift](../ImageViewer/ImageViewerPane.swift) | 拡大表示、前後移動、先読み、ズーム操作。タグ編集の対象は現在表示している `position.file`。 |
