@@ -9,16 +9,20 @@ fail() {
 app=${1:?検証する .app のパスを指定してください}
 [[ -d "$app" && ! -L "$app" ]] || fail "アプリのディレクトリが必要です: $app"
 
-# This app has no bundled resources, plug-ins or third-party frameworks.
+# Only the app icon is expected in Resources.
 unexpected=$(cd "$app" && find . \
-    ! \( -type d \( -path . -o -path ./Contents -o -path ./Contents/MacOS -o -path ./Contents/_CodeSignature \) \) \
+    ! \( -type d \( -path . -o -path ./Contents -o -path ./Contents/MacOS \
+        -o -path ./Contents/Resources -o -path ./Contents/_CodeSignature \) \) \
     ! \( -type f \( -path ./Contents/Info.plist -o -path ./Contents/PkgInfo \
+        -o -path ./Contents/Resources/AppIcon.icns \
         -o -path ./Contents/MacOS/ImageViewer -o -path ./Contents/_CodeSignature/CodeResources \) \) -print)
 [[ -z "$unexpected" ]] || fail "想定外の同梱物があります: $unexpected"
 
 plist="$app/Contents/Info.plist"
 binary="$app/Contents/MacOS/ImageViewer"
 [[ -x "$binary" ]] || fail "ImageViewer を実行できません"
+[[ -s "$app/Contents/Resources/AppIcon.icns" ]] || fail "アプリアイコンがありません"
+[[ $(plutil -extract CFBundleIconFile raw "$plist") == AppIcon.icns ]] || fail "アイコンのファイル名が一致しません"
 [[ $(plutil -extract CFBundleExecutable raw "$plist") == ImageViewer ]] || fail "実行ファイル名が一致しません"
 [[ $(plutil -extract LSMinimumSystemVersion raw "$plist") == 27.0 ]] || fail "最低対応 OS が 27.0 ではありません"
 [[ $(lipo -archs "$binary") == arm64 ]] || fail "arm64 専用ではありません"
