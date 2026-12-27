@@ -1,10 +1,6 @@
 import Foundation
 
 extension AppDatabase {
-    func allTags() throws -> [String] {
-        try connection().strings("SELECT name FROM tags").sorted(by: Self.byName)
-    }
-
     private func scope(in folder: URL, recursive: Bool) -> (predicate: String, values: [String]) {
         let path = folder.path
         let prefix = path.hasSuffix("/") ? path : path + "/"

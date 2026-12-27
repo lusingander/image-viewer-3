@@ -45,7 +45,7 @@ struct ThumbnailCell: View {
                 return
             }
             do {
-                let thumbnail = try await loader.thumbnail(for: url, pixels: pixelSize)
+                let thumbnail = try await loader.load(url, pixels: pixelSize).bitmap
                 guard !Task.isCancelled else { return }
                 image = thumbnail
                 failure = nil

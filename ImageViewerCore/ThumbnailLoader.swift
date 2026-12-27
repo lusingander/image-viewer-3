@@ -57,10 +57,6 @@ final class ThumbnailLoader {
         cache.totalCostLimit = 128 * 1024 * 1024
     }
 
-    func thumbnail(for url: URL, pixels: Int) async throws -> CGImage {
-        try await load(url, pixels: pixels).bitmap
-    }
-
     func load(_ url: URL, pixels: Int) async throws -> DecodedImage {
         try Task.checkCancellation()
         let key = "\(pixels):\(url.path)" as NSString
