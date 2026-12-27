@@ -40,7 +40,7 @@ struct TagEditor: View {
         HStack(spacing: 8) {
             Image(systemName: "tag")
                 .foregroundStyle(.secondary)
-                .accessibilityLabel("タグ")
+                .accessibilityLabel(tags?.isEmpty == true ? "タグなし" : "タグ")
             if image != nil, let error = folderTags.loadError ?? (loadedImage == image ? loadError : nil) {
                 Text("タグを読み込めません: \(error)")
                     .lineLimit(1)
@@ -52,20 +52,16 @@ struct TagEditor: View {
                         retry += 1
                     }
                 }
-            } else if let image, let tags {
-                if tags.isEmpty {
-                    Text("タグなし").foregroundStyle(.secondary)
-                } else {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 6) {
-                            ForEach(tags, id: \.self) { name in
-                                chip(name, for: image)
-                            }
+            } else if let image, let tags, !tags.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        ForEach(tags, id: \.self) { name in
+                            chip(name, for: image)
                         }
                     }
-                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                    .id(image)
                 }
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .id(image)
             }
             Spacer(minLength: 0)
             Button("タグを追加", systemImage: "plus") { adding = true }

@@ -21,8 +21,6 @@ struct TagSidebar: View {
                     Button("再読み込み") { tags.retry += 1 }
                 } else if tags.names == nil {
                     ProgressView().controlSize(.small)
-                } else if tags.names?.isEmpty == true && selection.isEmpty {
-                    Text("タグはありません").foregroundStyle(.secondary)
                 }
                 ForEach(names, id: \.self) { name in
                     Toggle(isOn: Binding(
@@ -42,9 +40,12 @@ struct TagSidebar: View {
                     Text("タグ")
                     Spacer()
                     if !selection.isEmpty {
-                        Button("解除") { selection.removeAll() }
-                            .buttonStyle(.borderless)
-                            .help("タグの絞り込みを解除")
+                        Button("タグの絞り込みを解除", systemImage: "xmark.circle.fill") {
+                            selection.removeAll()
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("タグの絞り込みを解除")
                     }
                 }
             }
