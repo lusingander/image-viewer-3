@@ -15,7 +15,7 @@ struct ImageBrowser: View {
 
     @State private var loader = ThumbnailLoader()
     @State private var navigation = ImageNavigation()
-    @State private var selected: URL?
+    @State private var gridWidth = 0.0
     @State private var addingTag = false
     @State private var scanning = true
     @State private var scanError: String?
@@ -42,10 +42,10 @@ struct ImageBrowser: View {
                         .padding(10)
                         .background(.orange.opacity(0.1))
                 }
-                results
+                results(proxy)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Divider()
-                TagEditor(image: displayed == nil ? selected : nil, adding: $addingTag)
+                TagEditor(image: displayed == nil ? navigation.selected : nil, adding: $addingTag)
                 statusBar
             }
             .opacity(displayed == nil ? 1 : 0)
@@ -60,20 +60,20 @@ struct ImageBrowser: View {
             .onChange(of: displayed) { old, new in
                 guard new == nil, let last = old else { return }
                 resultsFocused = true
-                if selected != last {
-                    selected = last
+                if navigation.selected != last {
+                    navigation.selected = last
                     proxy.scrollTo(last, anchor: .center)
                 }
             }
             .onChange(of: settings.mode) {
                 resultsFocused = true
-                if let selected { proxy.scrollTo(selected, anchor: .center) }
+                if let selected = navigation.selected { proxy.scrollTo(selected, anchor: .center) }
             }
             .onChange(of: addingTag) {
                 if !addingTag, displayed == nil { resultsFocused = true }
             }
             .onChange(of: list.sort) {
-                if let selected { proxy.scrollTo(selected, anchor: .center) }
+                if let selected = navigation.selected { proxy.scrollTo(selected, anchor: .center) }
             }
         }
         .task { await scan() }
@@ -120,7 +120,7 @@ struct ImageBrowser: View {
         .padding(.vertical, 10)
     }
 
-    @ViewBuilder private var results: some View {
+    @ViewBuilder private func results(_ proxy: ScrollViewProxy) -> some View {
         if let scanError {
             ContentUnavailableView("フォルダを読み込めません", systemImage: "folder.badge.questionmark",
                                    description: Text(scanError))
@@ -135,28 +135,29 @@ struct ImageBrowser: View {
         } else {
             Group {
                 switch settings.mode {
-                case .grid: grid
+                case .grid: grid(proxy)
                 case .list: table
                 }
             }
             .focused($resultsFocused)
             .onKeyPress(.return) {
-                guard let selected, displayed == nil, !addingTag else { return .ignored }
+                guard let selected = navigation.selected, displayed == nil, !addingTag else { return .ignored }
                 navigation.open(selected)
                 return .handled
             }
         }
     }
 
-    private var grid: some View {
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: settings.thumbnailSize), spacing: 16)],
-                      spacing: 18) {
+    private func grid(_ proxy: ScrollViewProxy) -> some View {
+        let layout = ThumbnailGridLayout(width: gridWidth, thumbnailSize: settings.thumbnailSize)
+        let column = GridItem(.flexible(minimum: 0), spacing: ThumbnailGridLayout.spacing)
+        return ScrollView {
+            LazyVGrid(columns: Array(repeating: column, count: layout.columns), spacing: 18) {
                 ForEach(list.files) { file in
                     ThumbnailCell(url: file.url, size: settings.thumbnailSize, loader: loader)
                         .padding(5)
                         .background {
-                            if selected == file.id {
+                            if navigation.selected == file.id {
                                 RoundedRectangle(cornerRadius: 10)
                                     .fill(Color.accentColor.opacity(0.16))
                                     .strokeBorder(Color.accentColor, lineWidth: 2)
@@ -165,19 +166,41 @@ struct ImageBrowser: View {
                         .contentShape(Rectangle())
                         .onTapGesture(count: 2) { open(file.id) }
                         .simultaneousGesture(TapGesture().onEnded {
-                            selected = file.id
+                            navigation.selected = file.id
                             resultsFocused = true
                         })
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
             .padding()
         }
         .focusable()
         .focusEffectDisabled()
+        .onAppear { resultsFocused = true }
+        .onChange(of: layout.columns) {
+            if displayed == nil, let selected = navigation.selected { proxy.scrollTo(selected) }
+        }
+        .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], phases: [.down, .repeat]) { key in
+            guard displayed == nil, !addingTag,
+                  key.modifiers.intersection([.command, .control, .option, .shift]).isEmpty
+            else { return .ignored }
+            let direction: ImageNavigation.GridDirection
+            switch key.key {
+            case .leftArrow: direction = .left
+            case .rightArrow: direction = .right
+            case .upArrow: direction = .up
+            case .downArrow: direction = .down
+            default: return .ignored
+            }
+            navigation.moveSelection(direction, in: layout)
+            if let selected = navigation.selected { proxy.scrollTo(selected) }
+            return .handled
+        }
     }
 
     private var table: some View {
-        Table(list.files, selection: $selected, sortOrder: Binding(
+        @Bindable var navigation = navigation
+        return Table(list.files, selection: $navigation.selected, sortOrder: Binding(
             get: { [settings.sort] },
             set: { if let first = $0.first { settings.sort = first } }
         )) {
@@ -214,7 +237,7 @@ struct ImageBrowser: View {
     }
 
     private func open(_ id: URL) {
-        selected = id
+        navigation.selected = id
         navigation.open(id)
     }
 

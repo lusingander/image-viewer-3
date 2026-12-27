@@ -51,6 +51,80 @@ struct ImageListTests {
         #expect(updated.position(of: item.id)?.previous == other.id)
     }
 
+    @MainActor @Test func gridArrowsStartAtFirstImageAndRepeatAcrossRows() async throws {
+        let files = (1...11).map { file("\($0).jpg") }
+        let grid = ThumbnailGridLayout(width: 688, thumbnailSize: 160)
+        #expect(grid.columns == 4)
+        let navigation = ImageNavigation()
+        let move = navigation.moveSelection
+        move(.right, grid)
+        #expect(navigation.selected == nil)
+        navigation.list = try await ImageList().updating(with: files, sort: byName)
+        for direction in [ImageNavigation.GridDirection.left, .right, .up, .down] {
+            navigation.selected = nil
+            move(direction, grid)
+            #expect(navigation.selected == files.first?.id)
+        }
+        for expected in files.dropFirst() {
+            move(.right, grid)
+            #expect(navigation.selected == expected.id)
+        }
+        move(.right, grid)
+        #expect(navigation.selected == files.last?.id)
+        for expected in files.reversed().dropFirst() {
+            move(.left, grid)
+            #expect(navigation.selected == expected.id)
+        }
+        move(.left, grid)
+        #expect(navigation.selected == files.first?.id)
+        #expect(navigation.position == nil)
+    }
+
+    @MainActor @Test func verticalMovementRespectsShortLastRowAndResizing() async throws {
+        let files = (1...11).map { file("\($0).jpg") }
+        let navigation = ImageNavigation()
+        navigation.list = try await ImageList().updating(with: files, sort: byName)
+        let four = ThumbnailGridLayout(width: 688, thumbnailSize: 160)
+        let three = ThumbnailGridLayout(width: 687, thumbnailSize: 160)
+        let one = ThumbnailGridLayout(width: 240, thumbnailSize: 288)
+        #expect(three.columns == 3)
+        #expect(one.columns == 1)
+        navigation.selected = files[3].id
+        navigation.moveSelection(.up, in: four)
+        #expect(navigation.selected == files[3].id)
+        navigation.moveSelection(.down, in: four)
+        #expect(navigation.selected == files[7].id)
+        navigation.moveSelection(.down, in: four)
+        #expect(navigation.selected == files[10].id)
+        navigation.moveSelection(.up, in: four)
+        #expect(navigation.selected == files[6].id)
+        navigation.moveSelection(.down, in: three)
+        #expect(navigation.selected == files[9].id)
+        navigation.moveSelection(.down, in: three)
+        #expect(navigation.selected == files[9].id)
+        navigation.moveSelection(.down, in: one)
+        #expect(navigation.selected == files[10].id)
+    }
+
+    @MainActor @Test func gridMovementTracksSelectionAcrossInsertionsAndSortChanges() async throws {
+        let files = (1...6).map { file("\($0).jpg") }
+        let grid = ThumbnailGridLayout(width: 336, thumbnailSize: 160)
+        let navigation = ImageNavigation()
+        navigation.list = try await ImageList().updating(with: Array(files.dropFirst()), sort: byName)
+        navigation.moveSelection(.right, in: grid)
+        navigation.moveSelection(.right, in: grid)
+        #expect(navigation.selected == files[2].id)
+        navigation.list = try await navigation.list.updating(with: [files[0]], sort: byName)
+        navigation.moveSelection(.down, in: grid)
+        #expect(navigation.selected == files[4].id)
+        navigation.list = try await navigation.list.updating(sort: ImageSort(field: .name, order: .reverse))
+        navigation.moveSelection(.right, in: grid)
+        #expect(navigation.selected == files[3].id)
+        navigation.selected = files[5].id
+        navigation.moveSelection(.right, in: grid)
+        #expect(navigation.selected == files[4].id)
+    }
+
     @MainActor @Test func repeatedInputVisitsEveryImageInBothDirections() async throws {
         let files = (1...12).map { file("photos/\($0).png", Double($0)) }
         let navigation = ImageNavigation()
