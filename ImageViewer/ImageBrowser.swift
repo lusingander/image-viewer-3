@@ -13,6 +13,7 @@ struct ImageBrowser: View {
     let folder: URL
     @Binding var settings: BrowserSettings
     @Binding var filter: ImageFilter
+    let folderTreeFocused: Bool
 
     @Environment(TagLibrary.self) private var library
     @Environment(FolderTags.self) private var folderTags
@@ -112,7 +113,7 @@ struct ImageBrowser: View {
             .onChange(of: applied) { old, new in
                 guard displayed == nil else { return }
                 let tagsChanged = old?.query?.tags != new?.query?.tags
-                if tagsChanged, !searching, !addingTag { resultsFocused = true }
+                if tagsChanged { focusResultsIfNeeded() }
                 guard let selected = navigation.selected,
                       old?.sort != new?.sort || old?.filename != new?.filename || tagsChanged
                 else { return }
@@ -277,7 +278,7 @@ struct ImageBrowser: View {
                 case .list:
                     table
                         .focused($resultsFocused)
-                        .onAppear { if !searching { resultsFocused = true } }
+                        .onAppear(perform: focusResultsIfNeeded)
                 }
             }
             // Replace the results when the sorted snapshot arrives. Diffing thousands of
@@ -290,6 +291,11 @@ struct ImageBrowser: View {
                 return .handled
             }
         }
+    }
+
+    private func focusResultsIfNeeded() {
+        guard !folderTreeFocused, !searching, !addingTag else { return }
+        resultsFocused = true
     }
 
     private func grid(_ layout: ThumbnailGridLayout) -> some View {
@@ -326,7 +332,7 @@ struct ImageBrowser: View {
         .focusable()
         .focusEffectDisabled()
         .focused($resultsFocused)
-        .onAppear { if !searching { resultsFocused = true } }
+        .onAppear(perform: focusResultsIfNeeded)
         .onChange(of: layout, initial: true) {
             // Key repeats must read the latest layout even if the handler predates a resize.
             activeGrid = layout

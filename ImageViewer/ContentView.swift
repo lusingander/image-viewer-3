@@ -8,6 +8,7 @@ struct ContentView: View {
     @State private var historyError: String?
     @State private var root: URL?
     @State private var selection: URL?
+    @FocusState private var folderTreeFocused: Bool
     @State private var revision = 0
     @State private var settings = BrowserSettings()
     @State private var filter = ImageFilter()
@@ -80,13 +81,15 @@ struct ContentView: View {
                 }
                 .id(revision)
                 .listStyle(.sidebar)
+                .focused($folderTreeFocused)
                 .frame(minHeight: 120)
                 TagSidebar(selection: $filter.tags)
             }
             .environment(\.defaultMinListRowHeight, 28)
             .navigationSplitViewColumnWidth(min: 160, ideal: 220, max: 360)
         } detail: {
-            ImageBrowser(folder: folder, settings: $settings, filter: $filter)
+            ImageBrowser(folder: folder, settings: $settings, filter: $filter,
+                         folderTreeFocused: folderTreeFocused)
                 .navigationTitle(folder.lastPathComponent)
                 .id(folder)
                 .id(settings.recursive)
