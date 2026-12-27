@@ -46,6 +46,7 @@ struct ImageBrowser: View {
 
     @State private var loader = ThumbnailLoader()
     @State private var navigation = ImageNavigation()
+    @State private var columns = TableColumnCustomization<ImageFile>()
     @State private var activeGrid: ThumbnailGridLayout?
     @State private var gridPosition = ScrollPosition()
     @State private var gridVisibleRect = CGRect.zero
@@ -246,9 +247,15 @@ struct ImageBrowser: View {
                         grid(ThumbnailGridLayout(width: width, thumbnailSize: settings.thumbnailSize,
                                                  captionHeight: captionHeight))
                     }
-                case .list: table.focused($resultsFocused)
+                case .list:
+                    table
+                        .focused($resultsFocused)
+                        .onAppear { if !searching { resultsFocused = true } }
                 }
             }
+            // Replace the results when the sorted snapshot arrives. Diffing thousands of
+            // moved rows makes the table measure inserted rows on the main thread.
+            .id(list.sort)
             .disabled(changingFilter)
             .onKeyPress(.return) {
                 guard let selected = navigation.selected, displayed == nil, !addingTag, !searching else { return .ignored }
@@ -329,7 +336,7 @@ struct ImageBrowser: View {
         return Table(list.files, selection: $navigation.selected, sortOrder: Binding(
             get: { [settings.sort] },
             set: { if let first = $0.first { settings.sort = first } }
-        )) {
+        ), columnCustomization: $columns) {
             TableColumn("ファイル名", sortUsing: ImageSort(field: .name)) { file in
                 Text(file.name)
                     .lineLimit(1)
@@ -337,6 +344,7 @@ struct ImageBrowser: View {
                     .help(file.url.path)
             }
             .width(min: 90, ideal: 240)
+            .customizationID("name")
             TableColumn("フォルダ", sortUsing: ImageSort(field: .folder)) { file in
                 Text(file.folderPath)
                     .lineLimit(1)
@@ -344,6 +352,7 @@ struct ImageBrowser: View {
                     .help(file.url.deletingLastPathComponent().path)
             }
             .width(min: 90, ideal: 200)
+            .customizationID("folder")
             TableColumn("作成日時", sortUsing: ImageSort(field: .created)) { file in
                 if let created = file.created {
                     Text(created, format: .dateTime.year().month(.twoDigits).day().hour().minute().second())
@@ -354,6 +363,7 @@ struct ImageBrowser: View {
                 }
             }
             .width(min: 155, ideal: 180)
+            .customizationID("created")
         }
         .contextMenu(forSelectionType: URL.self) { ids in
             if let id = ids.first { Button("開く") { open(id) } }
