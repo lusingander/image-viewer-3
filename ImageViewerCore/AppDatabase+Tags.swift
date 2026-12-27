@@ -49,14 +49,39 @@ extension AppDatabase {
         Tag(id: row.integer(0), name: try row.text(1))
     }
 
-    func attach(_ input: String, to image: URL) throws {
+    private func requireCurrent(_ tag: Tag, in db: SQLiteConnection) throws {
+        guard try !db.strings("SELECT id FROM tags WHERE id = ? AND name = ?", [String(tag.id), tag.name]).isEmpty else {
+            throw SQLiteConnection.Failure(message: "タグが変更または削除されました。もう一度選択してください。")
+        }
+    }
+
+    func rename(_ tag: Tag, to input: String) throws -> Tag {
+        guard let name = normalizedTagName(input), name != tag.name else {
+            throw SQLiteConnection.Failure(message: "新しいタグ名を入力してください。")
+        }
+        let db = try connection()
+        try db.transaction {
+            try requireCurrent(tag, in: db)
+            guard try db.strings("SELECT id FROM tags WHERE name = ?", [name]).isEmpty else {
+                throw SQLiteConnection.Failure(message: "「\(name)」というタグはすでに存在します。")
+            }
+            try db.execute("UPDATE tags SET name = ? WHERE id = ?", [name, String(tag.id)])
+        }
+        return Tag(id: tag.id, name: name)
+    }
+
+    func attach(_ input: String, to image: URL, existingID: Tag.ID? = nil) throws {
         guard let name = normalizedTagName(input) else {
             throw SQLiteConnection.Failure(message: "有効なタグ名を入力してください。")
         }
         let db = try connection()
         try db.transaction {
+            if let existingID {
+                try requireCurrent(Tag(id: existingID, name: name), in: db)
+            } else {
+                try db.execute("INSERT INTO tags(name) VALUES (?) ON CONFLICT(name) DO NOTHING", [name])
+            }
             try db.execute("INSERT INTO images(path) VALUES (?) ON CONFLICT(path) DO NOTHING", [image.path])
-            try db.execute("INSERT INTO tags(name) VALUES (?) ON CONFLICT(name) DO NOTHING", [name])
             try db.execute("""
                 INSERT INTO image_tags(image_id, tag_id)
                 VALUES ((SELECT id FROM images WHERE path = ?), (SELECT id FROM tags WHERE name = ?))
@@ -66,10 +91,13 @@ extension AppDatabase {
     }
 
     func detach(_ tag: Tag, from image: URL) throws {
-        try connection().execute("""
-            DELETE FROM image_tags
-            WHERE image_id = (SELECT id FROM images WHERE path = ?)
-              AND tag_id = (SELECT id FROM tags WHERE id = ? AND name = ?)
-            """, [image.path, String(tag.id), tag.name])
+        let db = try connection()
+        try db.transaction {
+            try requireCurrent(tag, in: db)
+            try db.execute("""
+                DELETE FROM image_tags
+                WHERE image_id = (SELECT id FROM images WHERE path = ?) AND tag_id = ?
+                """, [image.path, String(tag.id)])
+        }
     }
 }

@@ -5,6 +5,13 @@ struct ImageFilter: Equatable {
     var filename = ""
     var tags: [Tag.ID: Tag] = [:]
 
+    mutating func apply(_ change: TagChange) {
+        switch change {
+        case .renamed(let tag):
+            if tags[tag.id] != nil { tags[tag.id] = tag }
+        }
+    }
+
     var isActive: Bool { !filename.isEmpty || !tags.isEmpty }
 }
 

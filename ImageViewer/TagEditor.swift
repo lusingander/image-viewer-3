@@ -70,10 +70,10 @@ struct TagEditor: View {
                 .disabled(tags == nil || folderTags.items == nil)
                 .popover(isPresented: $adding) {
                     if let image, let tags, let candidates = folderTags.items {
-                        TagPicker(candidates: candidates, attached: Set(tags.map(\.name))) { name in
+                        TagPicker(candidates: candidates, attached: Set(tags.map(\.name))) { name, id in
                             adding = false
                             edits.save(for: image) { [library, image] in
-                                try await library.attach(name, to: image)
+                                try await library.attach(name, to: image, existingID: id)
                             }
                         }
                     }
@@ -134,7 +134,7 @@ struct TagEditor: View {
 private struct TagPicker: View {
     let candidates: [Tag]
     let attached: Set<String>
-    let add: (String) -> Void
+    let add: (String, Tag.ID?) -> Void
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
     @State private var input = ""
@@ -145,7 +145,7 @@ private struct TagPicker: View {
     }
 
     private func submit() {
-        if let newName { add(newName) }
+        if let newName { add(newName, nil) }
     }
 
     var body: some View {
@@ -164,7 +164,7 @@ private struct TagPicker: View {
                     LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(candidates) { tag in
                             Button {
-                                add(tag.name)
+                                add(tag.name, tag.id)
                             } label: {
                                 HStack {
                                     Text(tag.name).lineLimit(1)

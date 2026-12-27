@@ -1,8 +1,14 @@
+import Combine
 import Foundation
 import Observation
 
+enum TagChange {
+    case renamed(Tag)
+}
+
 @MainActor @Observable
 final class TagLibrary {
+    let changes = PassthroughSubject<TagChange, Never>()
     private let database: AppDatabase
     private(set) var revision = 0
 
@@ -22,8 +28,14 @@ final class TagLibrary {
         try await database.paths(matchingAll: ids, in: folder, recursive: recursive)
     }
 
-    func attach(_ input: String, to image: URL) async throws {
-        try await database.attach(input, to: image)
+    func rename(_ tag: Tag, to input: String) async throws {
+        let updated = try await database.rename(tag, to: input)
+        changes.send(.renamed(updated))
+        revision += 1
+    }
+
+    func attach(_ input: String, to image: URL, existingID: Tag.ID? = nil) async throws {
+        try await database.attach(input, to: image, existingID: existingID)
         revision += 1
     }
 

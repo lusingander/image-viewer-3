@@ -32,6 +32,7 @@ struct ContentView: View {
         .frame(minWidth: 560, minHeight: 360)
         .environment(tagEdits)
         .environment(folderTags)
+        .onReceive(library.changes) { filter.apply($0) }
         .onChange(of: selection ?? root) { filter = ImageFilter() }
         .task(id: request) { await folderTags.load(request, from: library) }
         .task(id: pendingFolder) {

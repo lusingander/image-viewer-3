@@ -4,6 +4,7 @@ struct TagSidebar: View {
     @Binding var selection: [Tag.ID: Tag]
     @Environment(FolderTags.self) private var tags
     @Environment(\.defaultMinListRowHeight) private var rowHeight
+    @State private var renaming: Tag?
     @State private var hovered: Tag.ID?
 
     // Keep an active condition removable even after its last image loses the tag.
@@ -42,6 +43,9 @@ struct TagSidebar: View {
         }
         .frame(minHeight: empty ? rowHeight : 90, idealHeight: empty ? rowHeight : 200,
                maxHeight: empty ? rowHeight : .infinity)
+        .sheet(item: $renaming) { tag in
+            RenameTagSheet(tag: tag)
+        }
     }
 
     private var header: some View {
@@ -95,6 +99,9 @@ struct TagSidebar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button("名前を変更…") { renaming = tag }
+        }
         .help(tag.name)
         .onHover { inside in hovered = inside ? tag.id : nil }
         .accessibilityRepresentation {
