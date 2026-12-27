@@ -71,6 +71,46 @@ struct FolderScannerTests {
         }
     }
 
+    @Test func tagSearchMatchesScannedPathsWithUnicodeAndLiteralEscapes() async throws {
+        try await withFolder { temporary in
+            let store = TagStore(url: temporary.appending(path: "tags.sqlite3"))
+            // Select the folder by its enumerated URL, as in the sidebar.
+            try FileManager.default.createDirectory(at: temporary.appending(path: "旅 #1"),
+                                                    withIntermediateDirectories: true)
+            let folders = try await FolderScanner.subfolders(in: temporary)
+            let root = try #require(folders.first)
+            let child = root.appending(path: "春")
+            try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
+            let name = "星🌟%20空.png"
+            let tagged = child.appending(path: name)
+            let sameName = root.appending(path: name)
+            let space = child.appending(path: "星🌟 空.png")
+            for file in [tagged, sameName, space] {
+                try Data().write(to: file)
+                try await store.attach("夜", to: file)
+            }
+            try await store.attach("空", to: tagged)
+
+            var list = ImageList()
+            let sort = ImageSort(field: .name, order: .reverse)
+            try await FolderScanner.scan(in: root, recursive: true) { batch in
+                #expect(batch.failureCount == 0)
+                list = try await list.updating(with: batch.images, sort: sort)
+            }
+            #expect(list.files.count == 3)
+            let paths = try await store.paths(matchingAll: ["夜", "空"], in: root, recursive: true)
+            let result = try await list.filtered(filename: ".PNG", paths: paths)
+            #expect(result.files.map(\.url.path) == [tagged.path])
+            #expect(result.sort == sort)
+
+            try await store.detach("空", from: tagged)
+            let empty = try await store.paths(matchingAll: ["夜", "空"], in: root, recursive: true)
+            let cleared = try await list.filtered(filename: "", paths: empty)
+            #expect(cleared.files.isEmpty)
+            #expect(cleared.sort == sort)
+        }
+    }
+
     @Test func missingFolderIsNotEmpty() async throws {
         try await withFolder { root in
             let empty = try await images(in: root, recursive: true)

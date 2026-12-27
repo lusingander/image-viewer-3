@@ -51,9 +51,17 @@ struct ImageList: Sendable {
     @concurrent
     func filtered(filename: String, paths: Set<String>?) async throws -> ImageList {
         guard !filename.isEmpty || paths != nil else { return self }
+        if paths?.isEmpty == true {
+            try Task.checkCancellation()
+            return ImageList(files: [], sort: sort)
+        }
         let matches = try files.filter { file in
             try Task.checkCancellation()
-            if let paths, !paths.contains(file.url.path) { return false }
+            if let paths {
+                // Hash native UTF-8 instead of the bridged string returned by URL.path.
+                let path = String(decoding: file.url.path.utf8, as: UTF8.self)
+                guard paths.contains(path) else { return false }
+            }
             return filename.isEmpty || file.name.range(of: filename, options: .caseInsensitive) != nil
         }
         return ImageList(files: matches, sort: sort)
