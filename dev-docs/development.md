@@ -9,7 +9,7 @@ Swift 6 と SwiftUI を使い、SwiftUI で実現できない操作に限り App
 | 変更箇所 | 実装と注意点 |
 | --- | --- |
 | フォルダとウィンドウ | [ContentView](../ImageViewer/ContentView.swift) がウィンドウごとの設定と検索条件を保持する。フォルダや再帰設定の変更時には右ペインを作り直す。[FolderScanner](../ImageViewerCore/FolderScanner.swift) はツリーの子フォルダ取得と画像の走査を担当する。 |
-| 一覧と検索 | [ImageBrowser](../ImageViewer/ImageBrowser.swift) が [ImageList](../ImageViewerCore/ImageFile.swift) に走査結果を順次マージする。グリッドのちらつきを抑えるため、走査結果の反映は原則として前回から 200 ミリ秒以上空ける。反映済みの画像が絞り込み前の総数で 48 枚未満のとき、並び順が変わったとき、走査が完了したときは待たずに反映する。並べ替え時は大量の行移動を避けるため一覧を再構築し、選択と列幅は外側で保持する。 |
+| 一覧と検索 | [ImageBrowser](../ImageViewer/ImageBrowser.swift) はウィンドウの設定や検索条件を [ImageBrowserModel](../ImageViewerCore/ImageBrowserModel.swift) に渡す。モデルが [ImageList](../ImageViewerCore/ImageFile.swift) に走査結果を順次マージする。グリッドのちらつきを抑えるため、走査結果の反映は原則として前回から 200 ミリ秒以上空ける。反映済みの画像が絞り込み前の総数で 48 枚未満のとき、並び順が変わったとき、走査が完了したときは待たずに反映する。並べ替え時は大量の行移動を避けるため一覧を再構築し、選択と列幅は外側で保持する。 |
 | 選択と移動 | [ImageNavigation](../ImageViewerCore/ImageNavigation.swift) が入力のたびに最新の選択位置と移動先を求める。リサイズ直後の上下移動と自動スクロールには描画と同じ列数を使う。 |
 | 画像の読み込み | [ThumbnailLoader](../ImageViewerCore/ThumbnailLoader.swift) が Image I/O で縮小し、同時処理数とキャッシュ容量を制限する。[ImageViewerPane](../ImageViewer/ImageViewerPane.swift) は前後の先読みと拡大操作、[ImageViewport](../ImageViewerCore/ImageViewport.swift) は倍率と移動範囲を担当する。 |
 | SQLite | [AppDatabase](../ImageViewerCore/AppDatabase.swift) が接続とテーブルの初期化を担当し、[履歴](../ImageViewerCore/AppDatabase+RecentFolders.swift)と[タグ](../ImageViewerCore/AppDatabase+Tags.swift)の操作を同じ接続で直列化する。 |

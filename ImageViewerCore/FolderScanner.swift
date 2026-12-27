@@ -2,6 +2,8 @@ import Darwin
 import Foundation
 
 enum FolderScanner {
+    static let initialBatchSize = 48
+
     struct Batch: Sendable {
         var images: [ImageFile] = []
         var failureCount = 0
@@ -64,7 +66,7 @@ enum FolderScanner {
         var pending = [(root, root.lastPathComponent)]
         var batch = Batch()
         // Show the first images quickly, then send larger batches to reduce UI updates.
-        var batchSize = 48
+        var batchSize = initialBatchSize
         var lastUpdate = ContinuousClock.now
         while let (folder, folderPath) = pending.popLast() {
             let contents: [URL]

@@ -1,14 +1,5 @@
 import SwiftUI
 
-struct BrowserSettings {
-    enum Mode { case grid, list }
-
-    var mode = Mode.grid
-    var sort = ImageSort(field: .name)
-    var recursive = true
-    var thumbnailSize = 160.0
-}
-
 struct ImageBrowser: View {
     let folder: URL
     @Binding var settings: BrowserSettings
@@ -17,46 +8,32 @@ struct ImageBrowser: View {
 
     @Environment(TagLibrary.self) private var library
     @Environment(FolderTags.self) private var folderTags
-    @State private var allImages = ImageList()
-    @State private var matches = TagMatches()
-    @State private var applied: Search?
+    @State private var model = ImageBrowserModel()
     @FocusState private var searching: Bool
 
-    private struct Search: Equatable {
-        let filename: String
-        let query: TagMatches.Query?
-        let count: Int
-        let sort: ImageSort
-    }
+    private var navigation: ImageNavigation { model.navigation }
 
     private var tagQuery: TagMatches.Query? {
         guard !filter.tags.isEmpty else { return nil }
         return TagMatches.Query(tags: filter.tags, revision: library.revision, retry: folderTags.retry)
     }
 
-    private var search: Search? {
-        let query = tagQuery
-        guard matches.ready(for: query) else { return nil }
-        return Search(filename: filter.filename, query: query, count: allImages.files.count, sort: allImages.sort)
+    private var search: ImageBrowserModel.Search? {
+        model.search(filename: filter.filename, query: tagQuery)
     }
 
     private var changingFilter: Bool {
-        guard let applied else { return false }
+        guard let applied = model.applied else { return false }
         return applied.filename != filter.filename || applied.query != tagQuery
     }
 
     @State private var loader = ThumbnailLoader()
-    @State private var navigation = ImageNavigation()
     @State private var columns = TableColumnCustomization<ImageFile>()
     @State private var activeGrid: ThumbnailGridLayout?
     @State private var gridPosition = ScrollPosition()
     @State private var gridVisibleRect = CGRect.zero
     @ScaledMetric(relativeTo: .callout) private var captionHeight = 18.0
     @State private var addingTag = false
-    @State private var scanning = true
-    @State private var scanError: String?
-    @State private var failureCount = 0
-    @State private var firstFailure: String?
     @FocusState private var resultsFocused: Bool
 
     private var list: ImageList { navigation.list }
@@ -68,8 +45,8 @@ struct ImageBrowser: View {
             VStack(spacing: 0) {
                 controls
                 Divider()
-                if let firstFailure {
-                    Label("読み込めなかった項目が \(failureCount) 件あります。\n\(firstFailure)",
+                if let firstFailure = model.firstFailure {
+                    Label("読み込めなかった項目が \(model.failureCount) 件あります。\n\(firstFailure)",
                           systemImage: "exclamationmark.triangle")
                         .font(.callout)
                         .lineLimit(3)
@@ -110,7 +87,7 @@ struct ImageBrowser: View {
             .onChange(of: addingTag) {
                 if !addingTag, displayed == nil { resultsFocused = true }
             }
-            .onChange(of: applied) { old, new in
+            .onChange(of: model.applied) { old, new in
                 guard displayed == nil else { return }
                 let tagsChanged = old?.query?.tags != new?.query?.tags
                 if tagsChanged { focusResultsIfNeeded() }
@@ -120,18 +97,15 @@ struct ImageBrowser: View {
                 proxy.scrollTo(selected, anchor: .center)
             }
         }
-        .task { await scan() }
-        .task(id: settings.sort) { await reorder() }
+        .task { await model.scan(in: folder, recursive: settings.recursive) { settings } }
+        .task(id: settings.sort) { await model.reorder { settings.sort } }
         .task(id: tagQuery) { [tagQuery] in
-            guard tagQuery == self.tagQuery else { return }
-            await matches.load(tagQuery, in: folder, recursive: settings.recursive, from: library)
-            if !Task.isCancelled, matches.loadError != nil, tagQuery == self.tagQuery {
-                navigation.list = ImageList()
-                applied = nil
+            await model.loadTags(tagQuery, in: folder, recursive: settings.recursive, from: library) {
+                self.tagQuery
             }
         }
         .task(id: search) { [search] in
-            if let search { await apply(search) }
+            if let search { await model.apply(search) { self.search } }
         }
     }
 
@@ -238,10 +212,10 @@ struct ImageBrowser: View {
     }
 
     @ViewBuilder private var results: some View {
-        if let scanError {
+        if let scanError = model.scanError {
             ContentUnavailableView("フォルダを読み込めません", systemImage: "folder.badge.questionmark",
                                    description: Text(scanError))
-        } else if let tagError = matches.loadError, !filter.tags.isEmpty {
+        } else if let tagError = model.matches.loadError, !filter.tags.isEmpty {
             ContentUnavailableView {
                 Label("タグで絞り込めません", systemImage: "exclamationmark.triangle")
             } description: {
@@ -250,15 +224,15 @@ struct ImageBrowser: View {
                 Button("再読み込み") { folderTags.retry += 1 }
                 Button("タグの絞り込みを解除") { filter.tags.removeAll() }
             }
-        } else if list.files.isEmpty && scanning {
+        } else if list.files.isEmpty && model.scanning {
             ProgressView("画像を探しています…")
-        } else if allImages.files.isEmpty && failureCount > 0 {
+        } else if model.allImages.files.isEmpty && model.failureCount > 0 {
             ContentUnavailableView("表示できる画像がありません", systemImage: "exclamationmark.triangle",
                                    description: Text("読み込めなかった項目があります。"))
-        } else if allImages.files.isEmpty {
+        } else if model.allImages.files.isEmpty {
             ContentUnavailableView("画像が見つかりません", systemImage: "photo.on.rectangle",
                                    description: Text("表示できる形式の画像がありません。"))
-        } else if list.files.isEmpty && (search == nil || applied != search) {
+        } else if list.files.isEmpty && (search == nil || model.applied != search) {
             ProgressView("絞り込んでいます…")
         } else if list.files.isEmpty {
             ContentUnavailableView {
@@ -412,7 +386,7 @@ struct ImageBrowser: View {
 
     private var statusBar: some View {
         HStack {
-            if scanning {
+            if model.scanning {
                 ProgressView()
                     .controlSize(.small)
                     .accessibilityLabel("走査中")
@@ -440,79 +414,9 @@ struct ImageBrowser: View {
     }
 
     private var status: String {
-        if !filter.tags.isEmpty, matches.loadError != nil { return "全 \(allImages.files.count) 枚" }
+        if !filter.tags.isEmpty, model.matches.loadError != nil { return "全 \(model.allImages.files.count) 枚" }
         if changingFilter || search == nil { return "絞り込み中…" }
-        if filter.isActive { return "\(list.files.count) / \(allImages.files.count) 枚" }
-        return "\(allImages.files.count) 枚"
-    }
-
-    private func apply(_ request: Search) async {
-        guard request == search else { return }
-        do {
-            let paths = request.query == nil ? nil : matches.paths
-            let result = try await allImages.filtered(filename: request.filename, paths: paths)
-            guard !Task.isCancelled, request == search else { return }
-            navigation.list = result
-            applied = request
-        } catch is CancellationError {
-            return
-        } catch {
-            scanError = error.localizedDescription
-        }
-    }
-
-    private func reorder() async {
-        guard allImages.sort != settings.sort else { return }
-        do {
-            let sorted = try await allImages.updating(sort: settings.sort)
-            // A newer batch already includes the requested order.
-            if !Task.isCancelled, sorted.sort == settings.sort, sorted.files.count == allImages.files.count {
-                allImages = sorted
-            }
-        } catch is CancellationError {
-            return
-        } catch {
-            scanError = error.localizedDescription
-        }
-    }
-
-    private func merging(_ images: [ImageFile], into scanned: ImageList) async throws -> ImageList {
-        // Retry the same batch if the user changed the order while sorting.
-        while true {
-            let updated = try await scanned.updating(with: images, sort: settings.sort)
-            try Task.checkCancellation()
-            if updated.sort == settings.sort { return updated }
-        }
-    }
-
-    private func scan() async {
-        guard scanning else { return }
-        // Discard partial results if SwiftUI restarts an interrupted scan.
-        allImages = ImageList()
-        failureCount = 0
-        firstFailure = nil
-        var scanned = ImageList()
-        var nextGridUpdate = ContinuousClock.now
-        do {
-            try await FolderScanner.scan(in: folder, recursive: settings.recursive) { batch in
-                failureCount += batch.failureCount
-                if firstFailure == nil { firstFailure = batch.firstFailure }
-                scanned = try await merging(batch.images, into: scanned)
-                // Keep merging small batches, but limit how often visible thumbnails move.
-                // A slow directory enumeration can yield just one file in the first batch.
-                if settings.mode == .list || allImages.files.count < 48 ||
-                    scanned.sort != allImages.sort || .now >= nextGridUpdate {
-                    allImages = scanned
-                    nextGridUpdate = .now.advanced(by: .milliseconds(200))
-                }
-            }
-            if scanned.files.count > allImages.files.count {
-                allImages = try await merging([], into: scanned)
-            }
-        } catch {
-            guard !Task.isCancelled else { return }
-            scanError = error.localizedDescription
-        }
-        if !Task.isCancelled { scanning = false }
+        if filter.isActive { return "\(list.files.count) / \(model.allImages.files.count) 枚" }
+        return "\(model.allImages.files.count) 枚"
     }
 }
