@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ImageTable: View {
     let files: [ImageFile]
+    let menus: FileMenus
     @Binding var selection: URL?
     @Binding var sort: ImageSort
     @Binding var columns: TableColumnCustomization<ImageFile>
@@ -41,7 +42,7 @@ struct ImageTable: View {
             .customizationID("created")
         }
         .contextMenu(forSelectionType: URL.self) { ids in
-            if let id = ids.first { Button("開く") { open(id) } }
+            if let id = ids.first { menus.image(id, open: open) }
         } primaryAction: { ids in
             if let id = ids.first { open(id) }
         }

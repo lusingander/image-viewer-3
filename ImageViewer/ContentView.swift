@@ -6,6 +6,7 @@ struct ContentView: View {
     @State private var pendingFolder: URL?
     @State private var openError: String?
     @State private var historyError: String?
+    @State private var fileActionError: String?
     @State private var root: URL?
     @State private var selection: URL?
     @FocusState private var folderTreeFocused: Bool
@@ -46,11 +47,13 @@ struct ContentView: View {
         }
         .errorAlert("フォルダを開けません", message: $openError)
         .errorAlert("履歴を保存できません", message: $historyError)
+        .errorAlert("操作を完了できません", message: $fileActionError)
         .errorAlert("タグを保存できません", message: $tagEdits.failure)
     }
 
     private func browser(root: URL) -> some View {
         let folder = selection ?? root
+        let menus = FileMenus(root: root, failure: $fileActionError)
         return NavigationSplitView {
             VSplitView {
                 List(selection: $selection) {
@@ -60,6 +63,9 @@ struct ContentView: View {
                 }
                 .id(revision)
                 .listStyle(.sidebar)
+                .contextMenu(forSelectionType: URL.self) { ids in
+                    if let id = ids.first { menus.folder(id) }
+                }
                 .focused($folderTreeFocused)
                 .frame(minHeight: 120)
                 TagSidebar(selection: $filter.tags)
@@ -67,7 +73,7 @@ struct ContentView: View {
             .environment(\.defaultMinListRowHeight, 28)
             .navigationSplitViewColumnWidth(min: 160, ideal: 220, max: 360)
         } detail: {
-            ImageBrowser(folder: folder, settings: $settings, filter: $filter,
+            ImageBrowser(folder: folder, menus: menus, settings: $settings, filter: $filter,
                          folderTreeFocused: folderTreeFocused)
                 .navigationTitle(folder.lastPathComponent)
                 .id(folder)

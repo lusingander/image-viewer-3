@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ImageGrid: View {
     let navigation: ImageNavigation
+    let menus: FileMenus
     let loader: ThumbnailLoader
     let thumbnailSize: Double
     @Binding var position: ScrollPosition
@@ -42,6 +43,7 @@ struct ImageGrid: View {
                             navigation.selected = file.id
                             focused = true
                         })
+                        .contextMenu { menus.image(file.url, open: open) }
                 }
             }
             .padding(ThumbnailGridLayout.inset)

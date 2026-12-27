@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ImageBrowser: View {
     let folder: URL
+    let menus: FileMenus
     @Binding var settings: BrowserSettings
     @Binding var filter: ImageFilter
     let folderTreeFocused: Bool
@@ -241,12 +242,12 @@ struct ImageBrowser: View {
             Group {
                 switch settings.mode {
                 case .grid:
-                    ImageGrid(navigation: navigation, loader: loader, thumbnailSize: settings.thumbnailSize,
+                    ImageGrid(navigation: navigation, menus: menus, loader: loader, thumbnailSize: settings.thumbnailSize,
                               position: $gridPosition, focused: $resultsFocused, editing: addingTag || searching,
                               focusIfNeeded: focusResultsIfNeeded, open: open)
                 case .list:
                     @Bindable var navigation = model.navigation
-                    ImageTable(files: list.files, selection: $navigation.selected, sort: $settings.sort,
+                    ImageTable(files: list.files, menus: menus, selection: $navigation.selected, sort: $settings.sort,
                                columns: $columns, open: open)
                         .focused($resultsFocused)
                         .onAppear(perform: focusResultsIfNeeded)
