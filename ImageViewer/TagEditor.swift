@@ -21,6 +21,7 @@ struct TagEditor: View {
     let image: URL?
     @Binding var adding: Bool
     @Environment(TagLibrary.self) private var library
+    @Environment(FolderTags.self) private var folderTags
     @Environment(TagEdits.self) private var edits
     @State private var loadedImage: URL?
     @State private var attached: [String]?
@@ -31,6 +32,7 @@ struct TagEditor: View {
         let image: URL?
         let revision: Int
         let retry: Int
+        let ready: Bool
     }
 
     var body: some View {
@@ -39,13 +41,13 @@ struct TagEditor: View {
             Image(systemName: "tag")
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("タグ")
-            if image != nil, let error = library.loadError ?? (loadedImage == image ? loadError : nil) {
+            if image != nil, let error = folderTags.loadError ?? (loadedImage == image ? loadError : nil) {
                 Text("タグを読み込めません: \(error)")
                     .lineLimit(1)
                     .help(error)
                 Button("再読み込み") {
-                    if library.loadError != nil {
-                        Task { await library.load() }
+                    if folderTags.loadError != nil {
+                        folderTags.retry += 1
                     } else {
                         retry += 1
                     }
@@ -69,9 +71,9 @@ struct TagEditor: View {
             Button("タグを追加", systemImage: "plus") { adding = true }
                 .labelStyle(.iconOnly)
                 .help("タグを追加")
-                .disabled(tags == nil || library.names == nil)
+                .disabled(tags == nil || folderTags.names == nil)
                 .popover(isPresented: $adding) {
-                    if let image, let tags, let names = library.names {
+                    if let image, let tags, let names = folderTags.names {
                         TagPicker(names: names, attached: Set(tags)) { name in
                             adding = false
                             edits.save(for: image) { [library, image] in
@@ -86,14 +88,15 @@ struct TagEditor: View {
         .padding(.horizontal, 12)
         .background(.bar)
         .onChange(of: image) { adding = false }
-        .task(id: Request(image: image, revision: library.revision, retry: retry)) {
+        .task(id: Request(image: image, revision: library.revision,
+                          retry: retry, ready: folderTags.names != nil)) {
             guard let image else {
                 loadedImage = nil
                 attached = nil
                 loadError = nil
                 return
             }
-            guard library.names != nil else { return }
+            guard folderTags.names != nil else { return }
             do {
                 let names = try await library.tags(for: image)
                 guard !Task.isCancelled else { return }

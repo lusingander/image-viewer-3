@@ -8,7 +8,6 @@ struct ImageViewerApp: App {
         WindowGroup("画像ビューア") {
             ContentView()
                 .environment(tags)
-                .task { await tags.load() }
         }
         .defaultSize(width: 1000, height: 680)
     }

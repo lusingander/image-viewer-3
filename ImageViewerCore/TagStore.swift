@@ -46,6 +46,23 @@ actor TagStore {
         try database().strings("SELECT name FROM tags").sorted(by: Self.byName)
     }
 
+    func tags(in folder: URL, recursive: Bool) throws -> [String] {
+        // Stored paths can still contribute tags after a file is moved or deleted.
+        let path = folder.path
+        let prefix = path.hasSuffix("/") ? path : path + "/"
+        // In SQLite's BINARY order, '0' immediately follows '/'. This range uses the
+        // path index and treats wildcard characters in folder names literally.
+        let upperBound = String(prefix.dropLast()) + "0"
+        let depth = recursive ? "" : "AND instr(substr(images.path, length(?1) + 1), '/') = 0"
+        return try database().strings("""
+            SELECT DISTINCT tags.name FROM images
+            JOIN image_tags ON images.id = image_tags.image_id
+            JOIN tags ON image_tags.tag_id = tags.id
+            WHERE images.path >= ?1 AND images.path < ?2
+            \(depth)
+            """, [prefix, upperBound]).sorted(by: Self.byName)
+    }
+
     func tags(for image: URL) throws -> [String] {
         try database().strings("""
             SELECT tags.name FROM images
@@ -55,7 +72,7 @@ actor TagStore {
             """, [image.path]).sorted(by: Self.byName)
     }
 
-    static func byName(_ a: String, _ b: String) -> Bool {
+    private static func byName(_ a: String, _ b: String) -> Bool {
         a.localizedStandardCompare(b) == .orderedAscending
     }
 
@@ -63,8 +80,7 @@ actor TagStore {
         input.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
     }
 
-    @discardableResult
-    func attach(_ input: String, to image: URL) throws -> String {
+    func attach(_ input: String, to image: URL) throws {
         let name = Self.normalizedName(input)
         guard !name.isEmpty, !name.utf8.contains(0) else {
             throw SQLiteConnection.Failure(message: "有効なタグ名を入力してください。")
@@ -79,7 +95,6 @@ actor TagStore {
                 ON CONFLICT(image_id, tag_id) DO NOTHING
                 """, [image.path, name])
         }
-        return name
     }
 
     func detach(_ name: String, from image: URL) throws {

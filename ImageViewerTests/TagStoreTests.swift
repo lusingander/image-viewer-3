@@ -77,28 +77,31 @@ struct TagStoreTests {
         }
     }
 
-    @Test func libraryCanRetryAfterDatabaseLockIsReleased() async throws {
+    @Test func folderTagsCanRetryAfterDatabaseLockIsReleased() async throws {
         try await withStore { store, url in
             try await store.attach("旅行", to: url.appendingPathExtension("jpg"))
             let db = try SQLiteConnection(url: url)
             try db.execute("BEGIN EXCLUSIVE")
             let library = TagLibrary(url: url)
-            await library.load()
-            #expect(library.names == nil)
-            #expect(library.loadError != nil)
+            let tags = FolderTags()
+            let request = FolderTags.Request(folder: url.deletingLastPathComponent(), recursive: true,
+                                             revision: library.revision, retry: 0)
+            await tags.load(request, from: library)
+            #expect(tags.names == nil)
+            #expect(tags.loadError != nil)
             try db.execute("ROLLBACK")
-            await library.load()
-            #expect(library.loadError == nil)
-            #expect(library.names == ["旅行"])
+            await tags.load(request, from: library)
+            #expect(tags.loadError == nil)
+            #expect(tags.names == ["旅行"])
         }
     }
 
     @Test func libraryPublishesOnlyCommittedChanges() async throws {
-        try await withStore { _, url in
-            let image = url.deletingLastPathComponent().appending(path: "a.jpg")
+        try await withStore { store, url in
+            let folder = url.deletingLastPathComponent()
+            let image = folder.appending(path: "a.jpg")
             let library = TagLibrary(url: url)
-            await library.load()
-            try #require(library.names == [])
+            try #require(try await library.tags(in: folder, recursive: true).isEmpty)
             try await library.attach(" 旅行 ", to: image)
             let revision = library.revision
             let db = try SQLiteConnection(url: url)
@@ -115,7 +118,8 @@ struct TagStoreTests {
             try await library.detach("旅行", from: image)
             #expect(library.revision > revision)
             #expect(try await library.tags(for: image).isEmpty)
-            #expect(library.names == ["旅行"])
+            #expect(try await library.tags(in: folder, recursive: true).isEmpty)
+            #expect(try await store.allTags() == ["旅行"])
         }
     }
 

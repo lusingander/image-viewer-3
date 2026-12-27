@@ -4,26 +4,14 @@ import Observation
 @MainActor @Observable
 final class TagLibrary {
     private let store: TagStore
-    private(set) var names: [String]?
-    private(set) var loadError: String?
     private(set) var revision = 0
-    private var loading = false
 
     init(url: URL) {
         store = TagStore(url: url)
     }
 
-    func load() async {
-        guard names == nil, !loading else { return }
-        loading = true
-        defer { loading = false }
-        loadError = nil
-        do {
-            names = try await store.allTags()
-            revision += 1
-        } catch {
-            loadError = error.localizedDescription
-        }
+    func tags(in folder: URL, recursive: Bool) async throws -> [String] {
+        try await store.tags(in: folder, recursive: recursive)
     }
 
     func tags(for image: URL) async throws -> [String] {
@@ -31,16 +19,50 @@ final class TagLibrary {
     }
 
     func attach(_ input: String, to image: URL) async throws {
-        let name = try await store.attach(input, to: image)
-        if var updated = names, !updated.contains(name) {
-            updated.append(name)
-            names = updated.sorted(by: TagStore.byName)
-        }
+        try await store.attach(input, to: image)
         revision += 1
     }
 
     func detach(_ name: String, from image: URL) async throws {
         try await store.detach(name, from: image)
         revision += 1
+    }
+}
+
+// Each window shares one result between its sidebar and its tag pickers.
+@MainActor @Observable
+final class FolderTags {
+    struct Request: Equatable {
+        let folder: URL?
+        let recursive: Bool
+        let revision: Int
+        let retry: Int
+    }
+
+    private var current: Request?
+    private(set) var names: [String]?
+    private(set) var loadError: String?
+    var retry = 0
+
+    func load(_ request: Request, from library: TagLibrary) async {
+        guard !Task.isCancelled else { return }
+        if current?.folder != request.folder || current?.recursive != request.recursive {
+            names = nil
+        }
+        current = request
+        loadError = nil
+        guard let folder = request.folder else {
+            names = []
+            return
+        }
+        do {
+            let result = try await library.tags(in: folder, recursive: request.recursive)
+            guard !Task.isCancelled, current == request else { return }
+            names = result
+        } catch {
+            guard !Task.isCancelled, current == request else { return }
+            names = nil
+            loadError = error.localizedDescription
+        }
     }
 }

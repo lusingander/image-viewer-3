@@ -8,9 +8,13 @@ struct ContentView: View {
     @State private var selection: URL?
     @State private var revision = 0
     @State private var settings = BrowserSettings()
+    @Environment(TagLibrary.self) private var library
+    @State private var folderTags = FolderTags()
     @State private var tagEdits = TagEdits()
 
     var body: some View {
+        let request = FolderTags.Request(folder: selection ?? root, recursive: settings.recursive,
+                                         revision: library.revision, retry: folderTags.retry)
         NavigationSplitView {
             VSplitView {
                 List(selection: $selection) {
@@ -55,6 +59,8 @@ struct ContentView: View {
         }
         .frame(minWidth: 560, minHeight: 360)
         .environment(tagEdits)
+        .environment(folderTags)
+        .task(id: request) { await folderTags.load(request, from: library) }
         .fileImporter(isPresented: $isChoosingFolder, allowedContentTypes: [.folder]) { result in
             switch result {
             case .success(let folder):
@@ -100,5 +106,4 @@ struct ContentView: View {
     let tags = TagLibrary(url: URL.temporaryDirectory.appending(path: "ImageViewerPreview/data.sqlite3"))
     ContentView()
         .environment(tags)
-        .task { await tags.load() }
 }
