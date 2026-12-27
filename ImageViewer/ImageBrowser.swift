@@ -29,10 +29,7 @@ struct ImageBrowser: View {
 
     @State private var loader = ThumbnailLoader()
     @State private var columns = TableColumnCustomization<ImageFile>()
-    @State private var activeGrid: ThumbnailGridLayout?
     @State private var gridPosition = ScrollPosition()
-    @State private var gridVisibleRect = CGRect.zero
-    @ScaledMetric(relativeTo: .callout) private var captionHeight = 18.0
     @State private var addingTag = false
     @FocusState private var resultsFocused: Bool
 
@@ -244,13 +241,13 @@ struct ImageBrowser: View {
             Group {
                 switch settings.mode {
                 case .grid:
-                    GeometryReader { area in
-                        let width = area.size.width - 2 * ThumbnailGridLayout.inset
-                        grid(ThumbnailGridLayout(width: width, thumbnailSize: settings.thumbnailSize,
-                                                 captionHeight: captionHeight))
-                    }
+                    ImageGrid(navigation: navigation, loader: loader, thumbnailSize: settings.thumbnailSize,
+                              position: $gridPosition, focused: $resultsFocused, editing: addingTag || searching,
+                              focusIfNeeded: focusResultsIfNeeded, open: open)
                 case .list:
-                    table
+                    @Bindable var navigation = model.navigation
+                    ImageTable(files: list.files, selection: $navigation.selected, sort: $settings.sort,
+                               columns: $columns, open: open)
                         .focused($resultsFocused)
                         .onAppear(perform: focusResultsIfNeeded)
                 }
@@ -270,113 +267,6 @@ struct ImageBrowser: View {
     private func focusResultsIfNeeded() {
         guard !folderTreeFocused, !searching, !addingTag else { return }
         resultsFocused = true
-    }
-
-    private func grid(_ layout: ThumbnailGridLayout) -> some View {
-        let column = GridItem(.flexible(minimum: 0), spacing: ThumbnailGridLayout.spacing)
-        return ScrollView {
-            LazyVGrid(columns: Array(repeating: column, count: layout.columns),
-                      spacing: ThumbnailGridLayout.rowSpacing) {
-                ForEach(list.files) { file in
-                    ThumbnailCell(url: file.url, layout: layout, loader: loader)
-                        .padding(ThumbnailGridLayout.cellPadding)
-                        .background {
-                            if navigation.selected == file.id {
-                                RoundedRectangle(cornerRadius: 10)
-                                    .fill(Color.accentColor.opacity(0.16))
-                                    .strokeBorder(Color.accentColor, lineWidth: 2)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture(count: 2) { open(file.id) }
-                        .simultaneousGesture(TapGesture().onEnded {
-                            navigation.selected = file.id
-                            resultsFocused = true
-                        })
-                }
-            }
-            .padding(ThumbnailGridLayout.inset)
-        }
-        .scrollPosition($gridPosition)
-        .onScrollGeometryChange(for: CGRect.self) { $0.visibleRect } action: { old, new in
-            gridVisibleRect = new
-            // A resize may also change columns. Let the new layout handle that case.
-            if old.size != new.size, activeGrid == layout { revealGridSelection() }
-        }
-        .focusable()
-        .focusEffectDisabled()
-        .focused($resultsFocused)
-        .onAppear(perform: focusResultsIfNeeded)
-        .onChange(of: layout, initial: true) {
-            // Key repeats must read the latest layout even if the handler predates a resize.
-            activeGrid = layout
-            revealGridSelection()
-        }
-        .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], phases: [.down, .repeat]) { key in
-            guard displayed == nil, !addingTag, !searching, let activeGrid,
-                  key.modifiers.intersection([.command, .control, .option, .shift]).isEmpty
-            else { return .ignored }
-            let direction: ImageNavigation.GridDirection
-            switch key.key {
-            case .leftArrow: direction = .left
-            case .rightArrow: direction = .right
-            case .upArrow: direction = .up
-            case .downArrow: direction = .down
-            default: return .ignored
-            }
-            navigation.moveSelection(direction, in: activeGrid)
-            revealGridSelection()
-            return .handled
-        }
-    }
-
-    private func revealGridSelection() {
-        guard displayed == nil, let activeGrid, let index = navigation.selectedIndex,
-              let offset = activeGrid.scrollOffset(for: index, visible: gridVisibleRect) else { return }
-        // Another key press can arrive before the scroll view reports its new offset.
-        gridVisibleRect.origin.y = offset
-        gridPosition.scrollTo(y: offset)
-    }
-
-    private var table: some View {
-        @Bindable var navigation = navigation
-        return Table(list.files, selection: $navigation.selected, sortOrder: Binding(
-            get: { [settings.sort] },
-            set: { if let first = $0.first { settings.sort = first } }
-        ), columnCustomization: $columns) {
-            TableColumn("ファイル名", sortUsing: ImageSort(field: .name)) { file in
-                Text(file.name)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(file.url.path)
-            }
-            .width(min: 90, ideal: 240)
-            .customizationID("name")
-            TableColumn("フォルダ", sortUsing: ImageSort(field: .folder)) { file in
-                Text(file.folderPath)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(file.url.deletingLastPathComponent().path)
-            }
-            .width(min: 90, ideal: 200)
-            .customizationID("folder")
-            TableColumn("作成日時", sortUsing: ImageSort(field: .created)) { file in
-                if let created = file.created {
-                    Text(created, format: .dateTime.year().month(.twoDigits).day().hour().minute().second())
-                        .monospacedDigit()
-                        .lineLimit(1)
-                } else {
-                    Text("—")
-                }
-            }
-            .width(min: 155, ideal: 180)
-            .customizationID("created")
-        }
-        .contextMenu(forSelectionType: URL.self) { ids in
-            if let id = ids.first { Button("開く") { open(id) } }
-        } primaryAction: { ids in
-            if let id = ids.first { open(id) }
-        }
     }
 
     private func open(_ id: URL) {
