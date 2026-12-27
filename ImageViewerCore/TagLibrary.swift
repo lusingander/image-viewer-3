@@ -18,6 +18,10 @@ final class TagLibrary {
         try await store.tags(for: image)
     }
 
+    func paths(matchingAll names: Set<String>, in folder: URL, recursive: Bool) async throws -> Set<String> {
+        try await store.paths(matchingAll: names, in: folder, recursive: recursive)
+    }
+
     func attach(_ input: String, to image: URL) async throws {
         try await store.attach(input, to: image)
         revision += 1

@@ -42,8 +42,15 @@ final class ImageNavigation {
     private(set) var position: ImageList.Position?
     var list = ImageList() {
         didSet {
-            // A scan or sort can change the index without changing the displayed file.
-            if let position { open(position.file.id) }
+            if selected != nil, selectedIndex == nil { selected = nil }
+            guard let current = position else { return }
+            if let updated = list.position(of: current.file.id) {
+                position = updated
+            } else {
+                // A filter change can remove multiple files before and after the current one.
+                let next = list.files.firstIndex { list.sort.compare(current.file, $0) == .orderedAscending }
+                position = list.position(at: next ?? (list.files.count - 1))
+            }
         }
     }
 

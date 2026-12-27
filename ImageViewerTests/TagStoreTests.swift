@@ -101,6 +101,29 @@ struct TagStoreTests {
         }
     }
 
+    @Test func matchingPathsRequireEveryTagAndRespectScope() async throws {
+        try await withStore { store, url in
+            let root = url.deletingLastPathComponent()
+            let folder = root.appending(path: "100%_旅")
+            let direct = folder.appending(path: "1.jpg")
+            let nested = folder.appending(path: "春/1.jpg")
+            let neighbor = root.appending(path: "100%_旅行/1.jpg")
+            for image in [direct, nested, neighbor] {
+                try await store.attach("A's", to: image)
+                try await store.attach("風景", to: image)
+            }
+            try await store.attach("春", to: nested)
+            let names: Set<String> = ["A's", "風景"]
+            #expect(try await store.paths(matchingAll: names, in: folder, recursive: true) == [direct.path, nested.path])
+            #expect(try await store.paths(matchingAll: names, in: folder, recursive: false) == [direct.path])
+            #expect(try await store.paths(matchingAll: ["a's"], in: folder, recursive: true).isEmpty)
+            try await store.detach("風景", from: direct)
+            #expect(try await store.paths(matchingAll: names, in: folder, recursive: true) == [nested.path])
+            try await store.detach("風景", from: nested)
+            #expect(try await store.paths(matchingAll: names, in: folder, recursive: true).isEmpty)
+        }
+    }
+
     @Test func rootScopeDoesNotDuplicateTheSeparator() async throws {
         try await withStore { store, _ in
             let root = URL(filePath: "/", directoryHint: .isDirectory)

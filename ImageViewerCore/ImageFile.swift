@@ -47,6 +47,18 @@ struct ImageList: Sendable {
     private(set) var files: [ImageFile] = []
     private(set) var sort = ImageSort(field: .name)
 
+    // nil means no tag restriction. An empty set means no paths matched.
+    @concurrent
+    func filtered(filename: String, paths: Set<String>?) async throws -> ImageList {
+        guard !filename.isEmpty || paths != nil else { return self }
+        let matches = try files.filter { file in
+            try Task.checkCancellation()
+            if let paths, !paths.contains(file.url.path) { return false }
+            return filename.isEmpty || file.name.range(of: filename, options: .caseInsensitive) != nil
+        }
+        return ImageList(files: matches, sort: sort)
+    }
+
     // Insert each new run at its sorted position without comparing all existing names again.
     @concurrent
     func updating(with batch: [ImageFile] = [], sort: ImageSort) async throws -> ImageList {

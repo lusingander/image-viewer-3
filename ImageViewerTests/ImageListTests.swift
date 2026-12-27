@@ -10,6 +10,42 @@ struct ImageListTests {
                   created: seconds.map(Date.init(timeIntervalSince1970:)))
     }
 
+    @Test func filteringCombinesFilenameAndExactPathsWithoutChangingOrder() async throws {
+        let a = file("A/川.PNG")
+        let b = file("B/川.PNG")
+        let c = file("A/山.png")
+        let d = file("川.png/夜.jpg")
+        let sort = ImageSort(field: .name, order: .reverse)
+        let all = try await ImageList().updating(with: [a, b, c, d], sort: sort)
+        let results = try await all.filtered(filename: ".pNg", paths: [a.url.path, c.url.path, d.url.path])
+        #expect(results.sort == sort)
+        #expect(results.files.map(\.id) == all.files.map(\.id).filter { $0 == a.id || $0 == c.id })
+        #expect(try await all.filtered(filename: "川", paths: nil).files.count == 2)
+        #expect(try await all.filtered(filename: "", paths: []).files.isEmpty)
+        #expect(try await all.filtered(filename: "", paths: nil).files.count == 4)
+    }
+
+    @MainActor @Test func removingMatchesClearsSelectionAndAdvancesWithinResults() async throws {
+        let files = (1...6).map { file("\($0).png") }
+        let all = try await ImageList().updating(with: files, sort: ImageSort(field: .name, order: .reverse))
+        let navigation = ImageNavigation()
+        navigation.list = all
+        navigation.selected = files[3].id
+        navigation.open(files[3].id)
+        navigation.list = try await all.filtered(filename: "", paths: [files[4].url.path, files[1].url.path])
+        #expect(navigation.selected == nil)
+        #expect(navigation.position?.file.id == files[1].id)
+        #expect(navigation.position?.number == 2)
+        #expect(navigation.position?.next == nil)
+        navigation.list = try await all.filtered(filename: "5", paths: nil)
+        #expect(navigation.position?.file.id == files[4].id)
+        navigation.list = try await all.filtered(filename: "", paths: [])
+        #expect(navigation.position == nil)
+        navigation.list = all
+        #expect(navigation.position == nil)
+        #expect(navigation.selected == nil)
+    }
+
     @Test func sortedBatchesAndDuplicateNames() async throws {
         let a = file("A/2.jpg", 1)
         let b = file("B/2.jpg", 1)
