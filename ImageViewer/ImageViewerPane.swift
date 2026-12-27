@@ -39,7 +39,6 @@ struct ImageViewerPane: View {
             .padding(.vertical, 10)
             Divider()
             ImageDetail(url: position.file.url, loader: loader, addingTag: $addingTag)
-                .id(position.file.id)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
@@ -78,6 +77,7 @@ private struct ImageDetail: View {
     let loader: ThumbnailLoader
     @Binding var addingTag: Bool
     @Environment(\.displayScale) private var displayScale
+    @State private var loadedURL: URL?
     @State private var image: DecodedImage?
     @State private var failure: String?
     @State private var bounds = CGSize.zero
@@ -87,28 +87,37 @@ private struct ImageDetail: View {
     @GestureState private var translation = CGSize.zero
 
     var body: some View {
-        Group {
-            if let failure {
-                ContentUnavailableView("画像を読み込めません", systemImage: "exclamationmark.triangle",
-                                       description: Text(failure))
-            } else if let image {
-                let viewport = ImageViewport(pixels: image.pixelSize, bounds: bounds, displayScale: displayScale)
-                VStack(spacing: 0) {
+        let current = loadedURL == url && failure == nil ? image : nil
+        let viewport = current.map { ImageViewport(pixels: $0.pixelSize, bounds: bounds, displayScale: displayScale) }
+        VStack(spacing: 0) {
+            Group {
+                if loadedURL == url, let failure {
+                    ContentUnavailableView("画像を読み込めません", systemImage: "exclamationmark.triangle",
+                                           description: Text(failure))
+                } else if let image = current, let viewport {
                     canvas(image, viewport: viewport)
-                        .onGeometryChange(for: CGSize.self) { $0.size } action: { bounds = $0 }
-                    TagEditor(image: url, adding: $addingTag)
-                    zoomControls(viewport)
+                        .id(url)
+                } else {
+                    ProgressView("画像を読み込んでいます…")
                 }
-            } else {
-                ProgressView("画像を読み込んでいます…")
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { bounds = $0 }
+            TagEditor(image: url, adding: $addingTag)
+            zoomControls(viewport)
+                .disabled(viewport == nil)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task { await load(pixels: Self.previewPixels) }
+        .task(id: url) {
+            image = nil
+            failure = nil
+            zoom = nil
+            offset = .zero
+            await load(pixels: Self.previewPixels)
+        }
     }
 
-    private func zoomControls(_ viewport: ImageViewport) -> some View {
-        let scale = viewport.limited((zoom ?? viewport.fit) * magnification)
+    private func zoomControls(_ viewport: ImageViewport?) -> some View {
+        let scale = viewport.map { $0.limited((zoom ?? $0.fit) * magnification) }
         return HStack {
             Button("全体表示") {
                 zoom = nil
@@ -120,18 +129,18 @@ private struct ImageDetail: View {
             }
             Spacer()
             Button("縮小", systemImage: "minus.magnifyingglass") {
-                changeZoom(by: 0.8, in: viewport)
+                if let viewport { changeZoom(by: 0.8, in: viewport) }
             }
             .labelStyle(.iconOnly)
-            .disabled(scale <= viewport.limited(0))
-            Text(Double(scale).formatted(.percent.precision(.fractionLength(0))))
+            .disabled(scale == viewport?.limited(0))
+            Text(scale.map { Double($0).formatted(.percent.precision(.fractionLength(0))) } ?? "—")
                 .monospacedDigit()
                 .frame(minWidth: 48)
             Button("拡大", systemImage: "plus.magnifyingglass") {
-                changeZoom(by: 1.25, in: viewport)
+                if let viewport { changeZoom(by: 1.25, in: viewport) }
             }
             .labelStyle(.iconOnly)
-            .disabled(scale >= viewport.limited(.infinity))
+            .disabled(scale == viewport?.limited(.infinity))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -192,5 +201,6 @@ private struct ImageDetail: View {
             guard !Task.isCancelled else { return }
             failure = error.localizedDescription
         }
+        loadedURL = url
     }
 }

@@ -22,16 +22,24 @@ struct TagEditor: View {
     @Binding var adding: Bool
     @Environment(TagLibrary.self) private var library
     @Environment(TagEdits.self) private var edits
+    @State private var loadedImage: URL?
     @State private var attached: [String]?
     @State private var loadError: String?
     @State private var retry = 0
 
+    private struct Request: Equatable {
+        let image: URL
+        let revision: Int
+        let retry: Int
+    }
+
     var body: some View {
+        let tags = loadedImage == image ? attached : nil
         HStack(spacing: 8) {
             Image(systemName: "tag")
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("タグ")
-            if let error = library.loadError ?? loadError {
+            if let error = library.loadError ?? (loadedImage == image ? loadError : nil) {
                 Text("タグを読み込めません: \(error)")
                     .lineLimit(1)
                     .help(error)
@@ -42,40 +50,42 @@ struct TagEditor: View {
                         retry += 1
                     }
                 }
-            } else if let attached, let names = library.names {
-                if attached.isEmpty {
+            } else if let tags {
+                if tags.isEmpty {
                     Text("タグなし").foregroundStyle(.secondary)
                 } else {
                     ScrollView(.horizontal) {
                         HStack(spacing: 6) {
-                            ForEach(attached, id: \.self) { name in
-                                chip(name)
+                            ForEach(tags, id: \.self) { name in
+                                chip(name, for: image)
                             }
                         }
                     }
                     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                    .id(image)
                 }
-                Button("タグを追加", systemImage: "plus") { adding = true }
-                    .labelStyle(.iconOnly)
-                    .help("タグを追加")
-                    .popover(isPresented: $adding) {
-                        TagPicker(names: names, attached: Set(attached)) { name in
+            }
+            Spacer(minLength: 0)
+            Button("タグを追加", systemImage: "plus") { adding = true }
+                .labelStyle(.iconOnly)
+                .help("タグを追加")
+                .disabled(tags == nil || library.names == nil)
+                .popover(isPresented: $adding) {
+                    if let tags, let names = library.names {
+                        TagPicker(names: names, attached: Set(tags)) { name in
                             adding = false
                             edits.save(for: image) { [library, image] in
                                 try await library.attach(name, to: image)
                             }
                         }
                     }
-            } else {
-                ProgressView().controlSize(.small)
-            }
-            Spacer(minLength: 0)
+                }
         }
         .disabled(edits.saving)
         .frame(height: 36)
         .padding(.horizontal, 12)
         .background(.bar)
-        .task(id: [library.revision, retry]) {
+        .task(id: Request(image: image, revision: library.revision, retry: retry)) {
             guard library.names != nil else { return }
             do {
                 let names = try await library.tags(for: image)
@@ -84,12 +94,14 @@ struct TagEditor: View {
                 loadError = nil
             } catch {
                 guard !Task.isCancelled else { return }
+                attached = nil
                 loadError = error.localizedDescription
             }
+            loadedImage = image
         }
     }
 
-    private func chip(_ name: String) -> some View {
+    private func chip(_ name: String, for image: URL) -> some View {
         HStack(spacing: 5) {
             Text(name)
                 .lineLimit(1)
