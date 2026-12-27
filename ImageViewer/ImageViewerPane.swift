@@ -104,10 +104,12 @@ private struct ImageDetail: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { bounds = $0 }
             TagEditor(image: url, adding: $addingTag)
+                .disabled(current == nil)
             zoomControls(viewport)
                 .disabled(viewport == nil)
         }
         .task(id: url) {
+            guard !Task.isCancelled else { return }
             image = nil
             failure = nil
             zoom = nil
