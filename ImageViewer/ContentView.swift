@@ -84,7 +84,11 @@ struct ContentView: View {
                 .id(revision)
                 .frame(minWidth: 360, minHeight: 280)
                 .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        Button("ホームに戻る", systemImage: "house", action: closeFolder)
+                            .disabled(isChoosingFolder || pendingFolder != nil)
+                            .help("ホームに戻る")
+
                         Button("フォルダを開く…", systemImage: "folder.badge.plus") {
                             isChoosingFolder = true
                         }
@@ -94,6 +98,12 @@ struct ContentView: View {
                     }
                 }
         }
+    }
+
+    private func closeFolder() {
+        folderTreeFocused = false
+        selection = nil
+        root = nil
     }
 
     private func open(_ folder: URL) async {
