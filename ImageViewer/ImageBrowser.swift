@@ -69,8 +69,7 @@ struct ImageBrowser: View {
             .accessibilityHidden(displayed != nil)
             .overlay {
                 if let position = navigation.position {
-                    ImageViewerPane(position: position, loader: loader,
-                                    move: navigation.move, close: navigation.close)
+                    ImageViewerPane(position: position, loader: loader, navigation: navigation)
                         .disabled(changingFilter)
                 }
             }

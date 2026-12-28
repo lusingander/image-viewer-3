@@ -30,7 +30,7 @@ struct ContentView: View {
         FolderActions(choose: chooseFolder, entries: entries, open: { folder in
             guard canOpenFolder else { return }
             pendingFolder = FolderRequest(url: folder)
-        }, clearHistory: clearHistory)
+        }, clearHistory: clearHistory, goHome: root == nil ? nil : { closeFolder() })
     }
 
     var body: some View {

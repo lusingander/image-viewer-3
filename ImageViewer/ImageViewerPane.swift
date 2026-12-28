@@ -4,8 +4,7 @@ import OSLog
 struct ImageViewerPane: View {
     let position: ImageList.Position
     let loader: ThumbnailLoader
-    let move: (ImageNavigation.Direction) -> Void
-    let close: () -> Void
+    let navigation: ImageNavigation
     @Environment(\.isEnabled) private var enabled
     @FocusState private var focused: Bool
     @State private var addingTag = false
@@ -13,7 +12,7 @@ struct ImageViewerPane: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Button("一覧に戻る", systemImage: "chevron.backward", action: close)
+                Button("一覧に戻る", systemImage: "chevron.backward", action: navigation.close)
                     .labelStyle(.iconOnly)
                     .keyboardShortcut(addingTag ? nil : .cancelAction)
                     .help("一覧に戻る（Esc）")
@@ -28,10 +27,10 @@ struct ImageViewerPane: View {
                     .monospacedDigit()
                     .fixedSize()
                 ControlGroup {
-                    Button("前の画像", systemImage: "chevron.left") { move(.previous) }
+                    Button("前の画像", systemImage: "chevron.left") { navigation.move(.previous) }
                         .disabled(position.previous == nil)
                         .help("前の画像（←）")
-                    Button("次の画像", systemImage: "chevron.right") { move(.next) }
+                    Button("次の画像", systemImage: "chevron.right") { navigation.move(.next) }
                         .disabled(position.next == nil)
                         .help("次の画像（→）")
                 }
@@ -47,6 +46,7 @@ struct ImageViewerPane: View {
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
+        .focusedSceneValue(\.viewerNavigation, enabled && !addingTag ? navigation : nil)
         .onChange(of: position.file.id, initial: true) {
             addingTag = false
             focused = true
@@ -59,7 +59,7 @@ struct ImageViewerPane: View {
         }
         .onKeyPress(keys: [.leftArrow, .rightArrow], phases: [.down, .repeat]) { key in
             guard !addingTag else { return .ignored }
-            move(key.key == .leftArrow ? .previous : .next)
+            navigation.move(key.key == .leftArrow ? .previous : .next)
             return .handled
         }
         .task(id: [position.next, position.previous], priority: .utility) {
@@ -76,11 +76,42 @@ struct ImageViewerPane: View {
     }
 }
 
+@MainActor
+struct ImageZoom {
+    let viewport: ImageViewport
+    let scale: CGFloat
+    @Binding var zoom: CGFloat?
+    @Binding var offset: CGSize
+
+    var canZoomIn: Bool { scale < ImageViewport.maximumZoom }
+    var canZoomOut: Bool { scale > viewport.minimumZoom }
+
+    func fit() {
+        zoom = nil
+        offset = .zero
+    }
+
+    func actualSize() {
+        zoom = 1
+        offset = .zero
+    }
+
+    func zoomIn() { change(by: 1.25) }
+    func zoomOut() { change(by: 0.8) }
+
+    func change(by factor: CGFloat) {
+        let next = viewport.zoomed(from: zoom, by: factor, offset: offset)
+        offset = next.offset
+        zoom = next.zoom
+    }
+}
+
 private struct ImageDetail: View {
     static let previewPixels = 2048
     let url: URL
     let loader: ThumbnailLoader
     @Binding var addingTag: Bool
+    @Environment(\.isEnabled) private var enabled
     @Environment(\.displayScale) private var displayScale
     @State private var loadedURL: URL?
     @State private var image: DecodedImage?
@@ -93,14 +124,18 @@ private struct ImageDetail: View {
 
     var body: some View {
         let current = loadedURL == url && failure == nil ? image : nil
-        let viewport = current.map { ImageViewport(pixels: $0.pixelSize, bounds: bounds, displayScale: displayScale) }
+        let controls = current.map {
+            let viewport = ImageViewport(pixels: $0.pixelSize, bounds: bounds, displayScale: displayScale)
+            let scale = viewport.scale(from: zoom, by: magnification)
+            return ImageZoom(viewport: viewport, scale: scale, zoom: $zoom, offset: $offset)
+        }
         VStack(spacing: 0) {
             Group {
                 if loadedURL == url, let failure {
                     ContentUnavailableView("画像を読み込めません", systemImage: "exclamationmark.triangle",
                                            description: Text(failure))
-                } else if let image = current, let viewport {
-                    canvas(image, viewport: viewport)
+                } else if let image = current, let controls {
+                    canvas(image, controls: controls)
                         .id(url)
                 } else {
                     ProgressView("画像を読み込んでいます…")
@@ -110,9 +145,10 @@ private struct ImageDetail: View {
             .onGeometryChange(for: CGSize.self) { $0.size } action: { bounds = $0 }
             TagEditor(image: url, adding: $addingTag)
                 .disabled(current == nil)
-            zoomControls(viewport)
-                .disabled(viewport == nil)
+            zoomControls(controls)
+                .disabled(controls == nil)
         }
+        .focusedSceneValue(\.imageZoom, enabled && !addingTag ? controls : nil)
         .task(id: url) {
             guard !Task.isCancelled else { return }
             image = nil
@@ -123,44 +159,40 @@ private struct ImageDetail: View {
         }
     }
 
-    private func zoomControls(_ viewport: ImageViewport?) -> some View {
-        let scale = viewport?.scale(from: zoom, by: magnification)
-        return HStack {
+    private func zoomControls(_ controls: ImageZoom?) -> some View {
+        HStack {
             Button("全体表示", systemImage: "arrow.up.left.and.arrow.down.right.rectangle") {
-                zoom = nil
-                offset = .zero
+                controls?.fit()
             }
             .labelStyle(.iconOnly)
             .help("全体表示")
-            Button("100%") {
-                zoom = 1
-                offset = .zero
-            }
-            .help("原寸表示（100%）")
+            Button("100%") { controls?.actualSize() }
+                .help("原寸表示（100%）")
             Spacer()
             Button("縮小", systemImage: "minus.magnifyingglass") {
-                if let viewport { changeZoom(by: 0.8, in: viewport) }
+                controls?.zoomOut()
             }
             .labelStyle(.iconOnly)
             .help("縮小")
-            .disabled(scale == viewport?.minimumZoom)
-            Text(scale.map { Double($0).formatted(.percent.precision(.fractionLength(0))) } ?? "—")
+            .disabled(controls?.canZoomOut != true)
+            Text(controls.map { Double($0.scale).formatted(.percent.precision(.fractionLength(0))) } ?? "—")
                 .monospacedDigit()
                 .frame(minWidth: 48)
             Button("拡大", systemImage: "plus.magnifyingglass") {
-                if let viewport { changeZoom(by: 1.25, in: viewport) }
+                controls?.zoomIn()
             }
             .labelStyle(.iconOnly)
             .help("拡大")
-            .disabled(scale == ImageViewport.maximumZoom)
+            .disabled(controls?.canZoomIn != true)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(.bar)
     }
 
-    private func canvas(_ image: DecodedImage, viewport: ImageViewport) -> some View {
-        let scale = viewport.scale(from: zoom, by: magnification)
+    private func canvas(_ image: DecodedImage, controls: ImageZoom) -> some View {
+        let viewport = controls.viewport
+        let scale = controls.scale
         let size = viewport.size(at: scale)
         let pan = CGSize(width: offset.width * magnification + translation.width,
                          height: offset.height * magnification + translation.height)
@@ -182,7 +214,7 @@ private struct ImageDetail: View {
                 })
             .simultaneousGesture(MagnifyGesture()
                 .updating($magnification) { value, state, _ in state = value.magnification }
-                .onEnded { changeZoom(by: $0.magnification, in: viewport) })
+                .onEnded { controls.change(by: $0.magnification) })
             .onChange(of: viewport) {
                 offset = viewport.clamped(offset, at: zoom ?? viewport.fit)
             }
@@ -192,12 +224,6 @@ private struct ImageDetail: View {
                     await load(pixels: pixels)
                 }
             }
-    }
-
-    private func changeZoom(by factor: CGFloat, in viewport: ImageViewport) {
-        let next = viewport.zoomed(from: zoom, by: factor, offset: offset)
-        offset = next.offset
-        zoom = next.zoom
     }
 
     private func load(pixels: Int) async {
