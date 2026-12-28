@@ -12,7 +12,7 @@ struct ImageViewerApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("画像ビューア") {
+        WindowGroup("ImageViewer3") {
             ContentView()
                 .environment(tags)
                 .environment(recentFolders)
