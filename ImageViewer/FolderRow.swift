@@ -51,10 +51,12 @@ struct FolderRow: View {
                 .fontWeight(.regular)
         } icon: {
             Image(systemName: "folder")
-                .font(.system(size: 14))
+                .resizable()
+                .scaledToFit()
+                .frame(width: 14, height: 14)
         }
-        .labelReservedIconWidth(18)
-        .labelIconToTitleSpacing(5)
+        .labelReservedIconWidth(20)
+        .labelIconToTitleSpacing(4)
         .lineLimit(1)
         .truncationMode(.middle)
         .help(folder.path)
