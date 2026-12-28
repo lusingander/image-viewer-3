@@ -100,6 +100,7 @@ struct ContentView: View {
                     if let id = ids.first { menus.folder(id) }
                 }
                 .focused($folderTreeFocused)
+                .focusedValue(\.selectedFolder, selection)
                 .frame(minHeight: 120)
                 TagSidebar(selection: $filter.tags)
                     .environment(\.defaultMinListRowHeight, 28)
@@ -125,6 +126,7 @@ struct ContentView: View {
                     }
                 }
         }
+        .focusedSceneValue(\.fileMenus, menus)
     }
 
     private func chooseFolder() {

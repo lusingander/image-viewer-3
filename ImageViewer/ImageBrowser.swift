@@ -41,6 +41,15 @@ struct ImageBrowser: View {
         displayed == nil && !changingFilter && !addingTag && !searching
     }
 
+    private var searchActions: SearchActions? {
+        guard displayed == nil, !addingTag else { return nil }
+        return SearchActions(focus: { searching = true }, clear: filter.isActive ? { clearSearch() } : nil)
+    }
+
+    private func clearSearch() {
+        filter = ImageFilter()
+    }
+
     var body: some View {
         // Keep the browser mounted so that returning without navigating preserves the exact offset.
         ScrollViewReader { proxy in
@@ -99,6 +108,7 @@ struct ImageBrowser: View {
             }
         }
         .focusedSceneValue(\.browserSettings, displayed == nil && !addingTag ? $settings : nil)
+        .focusedSceneValue(\.searchActions, searchActions)
         .task { await model.scan(in: folder, recursive: settings.recursive) { settings } }
         .task(id: settings.sort) { await model.reorder { settings.sort } }
         .task(id: tagQuery) { [tagQuery] in
@@ -230,7 +240,7 @@ struct ImageBrowser: View {
             ContentUnavailableView {
                 Label("検索結果がありません", systemImage: "magnifyingglass")
             } actions: {
-                Button("すべての条件を解除") { filter = ImageFilter() }
+                Button("すべての条件を解除", action: clearSearch)
             }
         } else {
             Group {

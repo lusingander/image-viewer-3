@@ -8,8 +8,16 @@ struct FolderActions {
     let goHome: (() -> Void)?
 }
 
+struct SearchActions {
+    let focus: () -> Void
+    let clear: (() -> Void)?
+}
+
 extension FocusedValues {
     @Entry var folderActions: FolderActions?
+    @Entry var searchActions: SearchActions?
+    @Entry var fileMenus: FileMenus?
+    @Entry var selectedFolder: URL?
     @Entry var browserSettings: Binding<BrowserSettings>?
     @Entry var viewerNavigation: ImageNavigation?
     @Entry var imageZoom: ImageZoom?
@@ -17,9 +25,20 @@ extension FocusedValues {
 
 struct ImageViewerCommands: Commands {
     @FocusedValue(\.folderActions) private var folders
+    @FocusedValue(\.searchActions) private var search
+    @FocusedValue(\.fileMenus) private var fileMenus
+    @FocusedValue(\.selectedFolder) private var selectedFolder
     @FocusedValue(ImageNavigation.self) private var navigation
     @FocusedValue(\.viewerNavigation) private var viewer
     @FocusedValue(\.imageZoom) private var zoom
+
+    private var fileActions: FileActions? {
+        guard folders != nil, let fileMenus else { return nil }
+        if let image = viewer?.position?.file.url { return fileMenus.imageActions(image) }
+        if let selectedFolder { return fileMenus.folderActions(selectedFolder) }
+        if let image = navigation?.selected { return fileMenus.imageActions(image) }
+        return nil
+    }
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
@@ -43,8 +62,27 @@ struct ImageViewerCommands: Commands {
                 if let navigation, let selected = navigation.selected { navigation.open(selected) }
             }
             .disabled(folders == nil || navigation?.selected == nil)
+            Button("Finder で開く") { fileActions?.openInFinder() }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(fileActions == nil)
         }
         CommandGroup(replacing: .printItem) {}
+        CommandGroup(after: .pasteboard) {
+            Button("絶対パスをコピー") { fileActions?.copyAbsolutePath() }
+                .keyboardShortcut("c", modifiers: [.command, .option])
+                .disabled(fileActions == nil)
+            Button("相対パスをコピー") { fileActions?.copyRelativePath() }
+                .keyboardShortcut("c", modifiers: [.command, .shift])
+                .disabled(fileActions == nil)
+        }
+        CommandGroup(replacing: .textEditing) {
+            Button("ファイル名を検索") { search?.focus() }
+                .keyboardShortcut("f")
+                .disabled(folders == nil || search == nil)
+            Button("すべての検索条件を解除") { search?.clear?() }
+                .disabled(folders == nil || search?.clear == nil)
+        }
+        CommandGroup(replacing: .textFormatting) {}
         CommandGroup(before: .toolbar) {
             BrowserDisplayCommands()
                 .disabled(folders == nil)
