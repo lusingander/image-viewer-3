@@ -43,6 +43,29 @@ struct FolderScannerTests {
         }
     }
 
+    @Test func dropsAcceptOnlyOrdinaryFileSystemFolders() async throws {
+        try await withFolder { root in
+            let folder = root.appending(path: "写真 1")
+            let package = root.appending(path: "Sample.app")
+            let link = root.appending(path: "link")
+            let image = root.appending(path: "写真.png")
+            for directory in [folder, package] {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            }
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder)
+            try Data().write(to: image)
+
+            #expect(try await FolderScanner.acceptsDroppedFolder(folder))
+            let webURL = try #require(URL(string: "https://example.com/"))
+            for url in [package, link, image, webURL] {
+                #expect(try await FolderScanner.acceptsDroppedFolder(url) == false)
+            }
+            await #expect(throws: CocoaError.self) {
+                try await FolderScanner.acceptsDroppedFolder(root.appending(path: "missing"))
+            }
+        }
+    }
+
     @Test func displayedFoldersStartAtTheSelectedRoot() async throws {
         try await withFolder { root in
             let selected = root.appending(path: "写真")

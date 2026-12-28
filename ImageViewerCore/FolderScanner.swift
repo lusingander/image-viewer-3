@@ -20,9 +20,19 @@ enum FolderScanner {
     private static let extensions: Set<String> = [
         "jpg", "jpeg", "jpe", "png", "gif", "webp", "heic", "tif", "tiff"
     ]
-    private static let keys: Set<URLResourceKey> = [
-        .isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .isPackageKey, .creationDateKey
-    ]
+    private static let folderKeys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey]
+    private static let keys = folderKeys.union([.isRegularFileKey, .creationDateKey])
+
+    private static func isFolder(_ url: URL) throws -> Bool {
+        let values = try url.resourceValues(forKeys: folderKeys)
+        return values.isDirectory == true && values.isSymbolicLink != true && values.isPackage != true
+    }
+
+    @concurrent
+    static func acceptsDroppedFolder(_ url: URL) async throws -> Bool {
+        guard url.isFileURL else { return false }
+        return try isFolder(url)
+    }
 
     // Open the directory without enumerating a potentially large folder an extra time.
     @concurrent
@@ -47,8 +57,7 @@ enum FolderScanner {
         var folders: [URL] = []
         for url in try entries(in: folder) {
             try Task.checkCancellation()
-            let values = try url.resourceValues(forKeys: keys)
-            if values.isDirectory == true, values.isSymbolicLink != true, values.isPackage != true {
+            if try isFolder(url) {
                 folders.append(url)
             }
         }
