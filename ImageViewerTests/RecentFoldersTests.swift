@@ -23,6 +23,26 @@ struct RecentFoldersTests {
         }
     }
 
+    @Test func removingOnePathPreservesOrderAndUpdatesDuplicateNamesAcrossLaunches() async throws {
+        try await withTestDatabase { database, url in
+            let history = RecentFolders(database: database)
+            let folders = ["趣味/画像", "仕事/画像", "写真"].map {
+                url.deletingLastPathComponent().appending(path: $0, directoryHint: .isDirectory)
+            }
+            for folder in folders { try await history.record(folder) }
+            let revision = history.revision
+            try await history.remove(folders[1])
+            #expect(history.revision > revision)
+
+            let reopened = RecentFolders(database: AppDatabase(url: url))
+            let entries = try await reopened.entries()
+            #expect(entries.map(\.url) == [folders[2], folders[0]])
+            #expect(entries.allSatisfy { $0.parent == nil })
+            try await reopened.record(folders[1])
+            #expect(try await reopened.entries().map(\.url) == [folders[1], folders[2], folders[0]])
+        }
+    }
+
     @Test func duplicateNamesUseShortestDistinctParentSuffix() async throws {
         try await withTestDatabase { database, url in
             let history = RecentFolders(database: database)

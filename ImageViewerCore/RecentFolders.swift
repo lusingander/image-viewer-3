@@ -20,6 +20,11 @@ final class RecentFolders {
         revision += 1
     }
 
+    func remove(_ folder: URL) async throws {
+        try await database.removeRecentFolder(folder)
+        revision += 1
+    }
+
     func clear() async throws {
         try await database.clearRecentFolders()
         revision += 1

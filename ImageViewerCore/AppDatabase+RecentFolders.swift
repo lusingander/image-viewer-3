@@ -19,6 +19,10 @@ extension AppDatabase {
         }
     }
 
+    func removeRecentFolder(_ folder: URL) throws {
+        try connection().execute("DELETE FROM recent_folders WHERE path = ?", [folder.path])
+    }
+
     func clearRecentFolders() throws {
         try connection().execute("DELETE FROM recent_folders")
     }
