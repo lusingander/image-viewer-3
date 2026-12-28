@@ -4,6 +4,9 @@ import Observation
 struct BrowserSettings {
     enum Mode { case grid, list }
 
+    static let thumbnailRange = 96.0...288.0
+    static let thumbnailStep = 16.0
+
     var mode = Mode.grid
     var sort = ImageSort(field: .name)
     var recursive = true

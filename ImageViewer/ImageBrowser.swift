@@ -99,6 +99,7 @@ struct ImageBrowser: View {
                 proxy.scrollTo(selected, anchor: .center)
             }
         }
+        .focusedSceneValue(\.browserSettings, displayed == nil && !addingTag ? $settings : nil)
         .task { await model.scan(in: folder, recursive: settings.recursive) { settings } }
         .task(id: settings.sort) { await model.reorder { settings.sort } }
         .task(id: tagQuery) { [tagQuery] in
@@ -161,17 +162,7 @@ struct ImageBrowser: View {
             .help("グリッド／リスト表示を切り替える")
 
             Menu {
-                Picker("並び順", selection: $settings.sort) {
-                    Text("ファイル名（昇順）").tag(ImageSort(field: .name))
-                    Text("ファイル名（降順）").tag(ImageSort(field: .name, order: .reverse))
-                    Divider()
-                    Text("フォルダ（昇順）").tag(ImageSort(field: .folder))
-                    Text("フォルダ（降順）").tag(ImageSort(field: .folder, order: .reverse))
-                    Divider()
-                    Text("作成日時（新しい順）").tag(ImageSort(field: .created, order: .reverse))
-                    Text("作成日時（古い順）").tag(ImageSort(field: .created))
-                }
-                .pickerStyle(.inline)
+                ImageSortPicker(sort: $settings.sort)
             } label: {
                 Label("並び順", systemImage: "arrow.up.arrow.down")
                     .labelStyle(.iconOnly)
@@ -292,7 +283,8 @@ struct ImageBrowser: View {
                 .monospacedDigit()
             Spacer()
             if settings.mode == .grid {
-                Slider(value: $settings.thumbnailSize, in: 96...288, step: 16) {
+                Slider(value: $settings.thumbnailSize, in: BrowserSettings.thumbnailRange,
+                       step: BrowserSettings.thumbnailStep) {
                     Text("サムネイルサイズ")
                 } minimumValueLabel: {
                     Image(systemName: "square.grid.3x3")
@@ -314,5 +306,23 @@ struct ImageBrowser: View {
         if changingFilter || search == nil { return "絞り込み中…" }
         if filter.isActive { return "\(list.files.count) / \(model.allImages.files.count) 枚" }
         return "\(model.allImages.files.count) 枚"
+    }
+}
+
+struct ImageSortPicker: View {
+    @Binding var sort: ImageSort
+
+    var body: some View {
+        Picker("並び順", selection: $sort) {
+            Text("ファイル名（昇順）").tag(ImageSort(field: .name))
+            Text("ファイル名（降順）").tag(ImageSort(field: .name, order: .reverse))
+            Divider()
+            Text("フォルダ（昇順）").tag(ImageSort(field: .folder))
+            Text("フォルダ（降順）").tag(ImageSort(field: .folder, order: .reverse))
+            Divider()
+            Text("作成日時（新しい順）").tag(ImageSort(field: .created, order: .reverse))
+            Text("作成日時（古い順）").tag(ImageSort(field: .created))
+        }
+        .pickerStyle(.inline)
     }
 }

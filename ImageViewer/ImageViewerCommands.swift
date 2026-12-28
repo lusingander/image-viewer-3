@@ -9,6 +9,7 @@ struct FolderActions {
 
 extension FocusedValues {
     @Entry var folderActions: FolderActions?
+    @Entry var browserSettings: Binding<BrowserSettings>?
 }
 
 struct ImageViewerCommands: Commands {
@@ -39,6 +40,46 @@ struct ImageViewerCommands: Commands {
             .disabled(folders == nil || navigation?.selected == nil)
         }
         CommandGroup(replacing: .printItem) {}
+        CommandGroup(before: .toolbar) {
+            BrowserDisplayCommands()
+                .disabled(folders == nil)
+        }
+        ToolbarCommands()
+        SidebarCommands()
         CommandGroup(replacing: .help) {}
+    }
+}
+
+private struct BrowserDisplayCommands: View {
+    @FocusedBinding(\.browserSettings) private var settings
+
+    var body: some View {
+        let binding = Binding($settings)
+        let range = BrowserSettings.thumbnailRange
+        let size = settings?.thumbnailSize ?? range.lowerBound
+        Group {
+            Toggle("グリッド", isOn: mode(.grid))
+                .keyboardShortcut("1")
+            Toggle("リスト", isOn: mode(.list))
+                .keyboardShortcut("2")
+            Menu("並び順") {
+                if let binding { ImageSortPicker(sort: binding.sort) }
+            }
+            Toggle("サブフォルダを含める", isOn: binding?.recursive ?? .constant(false))
+            Divider()
+            Button("サムネイルを大きくする") {
+                settings?.thumbnailSize = min(size + BrowserSettings.thumbnailStep, range.upperBound)
+            }
+            .disabled(settings?.mode != .grid || size >= range.upperBound)
+            Button("サムネイルを小さくする") {
+                settings?.thumbnailSize = max(size - BrowserSettings.thumbnailStep, range.lowerBound)
+            }
+            .disabled(settings?.mode != .grid || size <= range.lowerBound)
+        }
+        .disabled(settings == nil)
+    }
+
+    private func mode(_ mode: BrowserSettings.Mode) -> Binding<Bool> {
+        Binding(get: { settings?.mode == mode }, set: { _ in settings?.mode = mode })
     }
 }
