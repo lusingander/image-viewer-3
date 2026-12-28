@@ -2,9 +2,9 @@ import SwiftUI
 
 struct TagSidebar: View {
     @Binding var selection: [Tag.ID: Tag]
+    let actions: TagActions
     @Environment(FolderTags.self) private var tags
     @Environment(\.defaultMinListRowHeight) private var rowHeight
-    @State private var managing = false
     @State private var renaming: Tag?
     @State private var deleting: Tag?
     @State private var hovered: Tag.ID?
@@ -45,7 +45,6 @@ struct TagSidebar: View {
         }
         .frame(minHeight: empty ? rowHeight : 90, idealHeight: empty ? rowHeight : 200,
                maxHeight: empty ? rowHeight : .infinity)
-        .sheet(isPresented: $managing) { TagManager() }
         .sheet(item: $renaming) { tag in
             RenameTagSheet(tag: tag)
         }
@@ -58,17 +57,15 @@ struct TagSidebar: View {
         HStack(spacing: 6) {
             Text("タグ").bold()
             Spacer(minLength: 0)
-            if !selection.isEmpty {
+            if let clearFilter = actions.clearFilter {
                 Text("\(selection.count)件選択中").monospacedDigit()
-                Button("タグの絞り込みを解除", systemImage: "xmark.circle.fill") {
-                    selection.removeAll()
-                }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .help("タグの絞り込みを解除")
+                Button("タグの絞り込みを解除", systemImage: "xmark.circle.fill", action: clearFilter)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("タグの絞り込みを解除")
             }
             Menu {
-                Button("タグを管理…") { managing = true }
+                Button("タグを管理…", action: actions.manage)
             } label: {
                 Label("タグの操作", systemImage: "ellipsis.circle")
                     .labelStyle(.iconOnly)

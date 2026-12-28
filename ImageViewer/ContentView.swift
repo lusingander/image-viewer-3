@@ -23,8 +23,14 @@ struct ContentView: View {
     @Environment(RecentFolders.self) private var recentFolders
     @State private var folderTags = FolderTags()
     @State private var tagEdits = TagEdits()
+    @State private var managingTags = false
 
     private var canOpenFolder: Bool { !isChoosingFolder && pendingFolder == nil }
+
+    private var tagActions: TagActions {
+        TagActions(manage: { managingTags = true },
+                   clearFilter: filter.tags.isEmpty ? nil : { filter.tags.removeAll() })
+    }
 
     private var folderActions: FolderActions {
         FolderActions(choose: chooseFolder, entries: entries, open: { folder in
@@ -46,6 +52,8 @@ struct ContentView: View {
         }
         .frame(minWidth: 560, minHeight: 360)
         .focusedSceneValue(\.folderActions, canOpenFolder ? folderActions : nil)
+        .focusedSceneValue(\.tagActions, canOpenFolder && !managingTags ? tagActions : nil)
+        .sheet(isPresented: $managingTags) { TagManager() }
         .modifier(FolderDropTarget(enabled: canOpenFolder) { folder in
             pendingFolder = FolderRequest(url: folder, isDrop: true)
         })
@@ -102,7 +110,7 @@ struct ContentView: View {
                 .focused($folderTreeFocused)
                 .focusedValue(\.selectedFolder, selection)
                 .frame(minHeight: 120)
-                TagSidebar(selection: $filter.tags)
+                TagSidebar(selection: $filter.tags, actions: tagActions)
                     .environment(\.defaultMinListRowHeight, 28)
             }
             .navigationSplitViewColumnWidth(min: 160, ideal: 220, max: 360)

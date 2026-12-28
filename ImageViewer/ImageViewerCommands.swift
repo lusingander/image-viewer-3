@@ -13,6 +13,11 @@ struct SearchActions {
     let clear: (() -> Void)?
 }
 
+struct TagActions {
+    let manage: () -> Void
+    let clearFilter: (() -> Void)?
+}
+
 extension FocusedValues {
     @Entry var folderActions: FolderActions?
     @Entry var searchActions: SearchActions?
@@ -21,6 +26,8 @@ extension FocusedValues {
     @Entry var browserSettings: Binding<BrowserSettings>?
     @Entry var viewerNavigation: ImageNavigation?
     @Entry var imageZoom: ImageZoom?
+    @Entry var tagActions: TagActions?
+    @Entry var tagAddition: Binding<Bool>?
 }
 
 struct ImageViewerCommands: Commands {
@@ -31,6 +38,8 @@ struct ImageViewerCommands: Commands {
     @FocusedValue(ImageNavigation.self) private var navigation
     @FocusedValue(\.viewerNavigation) private var viewer
     @FocusedValue(\.imageZoom) private var zoom
+    @FocusedValue(\.tagActions) private var tags
+    @FocusedBinding(\.tagAddition) private var addingTag
 
     private var fileActions: FileActions? {
         guard folders != nil, let fileMenus else { return nil }
@@ -113,6 +122,17 @@ struct ImageViewerCommands: Commands {
                 .disabled(folders == nil || viewer?.position?.previous == nil)
             Button("次の画像") { viewer?.move(.next) }
                 .disabled(folders == nil || viewer?.position?.next == nil)
+        }
+        CommandMenu("タグ") {
+            Button("タグを追加…") { addingTag = true }
+                .keyboardShortcut("t")
+                .disabled(tags == nil || addingTag != false)
+            Divider()
+            Button("タグの絞り込みを解除") { tags?.clearFilter?() }
+                .disabled(tags?.clearFilter == nil || addingTag == true)
+            Divider()
+            Button("タグを管理…") { tags?.manage() }
+                .disabled(tags == nil || addingTag == true)
         }
         CommandGroup(replacing: .help) {}
     }

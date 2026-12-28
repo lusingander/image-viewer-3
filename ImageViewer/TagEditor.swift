@@ -20,6 +20,7 @@ final class TagEdits {
 struct TagEditor: View {
     let image: URL?
     @Binding var adding: Bool
+    @Environment(\.isEnabled) private var enabled
     @Environment(TagLibrary.self) private var library
     @Environment(FolderTags.self) private var folderTags
     @Environment(TagEdits.self) private var edits
@@ -64,26 +65,13 @@ struct TagEditor: View {
                 .id(image)
             }
             Spacer(minLength: 0)
-            Button("タグを追加", systemImage: "plus") { adding = true }
-                .labelStyle(.iconOnly)
-                .help("タグを追加")
-                .disabled(tags == nil || folderTags.items == nil)
-                .popover(isPresented: $adding) {
-                    if let image, let tags, let candidates = folderTags.items {
-                        TagPicker(candidates: candidates, attached: Set(tags.map(\.name))) { name, id in
-                            adding = false
-                            edits.save(for: image) { [library, image] in
-                                try await library.attach(name, to: image, existingID: id)
-                            }
-                        }
-                    }
-                }
+            addButton(tags: tags)
         }
         .disabled(edits.saving)
         .frame(height: 36)
         .padding(.horizontal, 12)
         .background(.bar)
-        .onChange(of: image) { adding = false }
+        .onChange(of: tags != nil && folderTags.items != nil ? image : nil) { adding = false }
         .task(id: Request(image: image, revision: library.revision,
                           retry: retry, ready: folderTags.items != nil)) {
             guard let image else {
@@ -104,6 +92,28 @@ struct TagEditor: View {
                 loadError = error.localizedDescription
             }
             loadedImage = image
+        }
+    }
+
+    @ViewBuilder
+    private func addButton(tags: [Tag]?) -> some View {
+        let button = Button("タグを追加", systemImage: "plus") { adding = true }
+            .labelStyle(.iconOnly)
+            .help("タグを追加（⌘T）")
+        if let image, let tags, let candidates = folderTags.items {
+            // The hidden list editor stays mounted while viewing an image.
+            button
+                .focusedSceneValue(\.tagAddition, enabled && !edits.saving ? $adding : nil)
+                .popover(isPresented: $adding) {
+                    TagPicker(candidates: candidates, attached: Set(tags.map(\.name))) { name, id in
+                        adding = false
+                        edits.save(for: image) { [library, image] in
+                            try await library.attach(name, to: image, existingID: id)
+                        }
+                    }
+                }
+        } else {
+            button.disabled(true)
         }
     }
 
