@@ -1,23 +1,26 @@
-# 画像ビューアの開発手順
+# 開発と不具合調査
 
-変更する機能の[仕様](specification.md)と影響範囲を確認し、動作を確認できる単位で実装する。各段階でビルドとテストを実行し、確認用の `.app`、試す操作と期待結果、検証済み・未確認の範囲を共有する。GUI はユーザーが手動で確認し、問題があれば同じ段階で修正する。仕様が変わったら仕様書も更新する。
+[仕様書](specification.md)で変更対象と影響範囲を確認し、[AGENTS.md](../AGENTS.md) の手順で検証する。Swift 6・SwiftUI の画面は [ImageViewer](../ImageViewer/)、共有ロジックは [ImageViewerCore](../ImageViewerCore/)、Swift Testing のテストは [ImageViewerTests](../ImageViewerTests/) にある。
 
-## 実装の参照先
+## 症状別の調査先
 
-Swift 6 と SwiftUI を使い、SwiftUI で実現できない操作に限り AppKit を使う。[ImageViewer/](../ImageViewer/) に画面、[ImageViewerCore/](../ImageViewerCore/) にアプリと[単体テスト](../ImageViewerTests/)で共有する処理を置く。
+| 症状 | 最初に確認する処理 | 関連テスト |
+| --- | --- | --- |
+| 起点の切り替えやドロップ後に古い状態が残る | [ContentView](../ImageViewer/ContentView.swift) の `open` と `.id`、[FolderScanner](../ImageViewerCore/FolderScanner.swift) の受け入れ判定と列挙 | [FolderScannerTests](../ImageViewerTests/FolderScannerTests.swift) |
+| 履歴の順序や別ウィンドウへの反映がおかしい | [WelcomeView](../ImageViewer/WelcomeView.swift) → [RecentFolders](../ImageViewerCore/RecentFolders.swift) → [履歴の SQL](../ImageViewerCore/AppDatabase+RecentFolders.swift) | [RecentFoldersTests](../ImageViewerTests/RecentFoldersTests.swift) |
+| コピーしたパスの基準が違う | [FileMenus](../ImageViewer/FileMenus.swift) の起点と [RelativePath](../ImageViewerCore/RelativePath.swift) | [RelativePathTests](../ImageViewerTests/RelativePathTests.swift) |
+| 走査中に一覧が戻る、検索結果や順序が違う | [ImageBrowser](../ImageViewer/ImageBrowser.swift) の各 `.task` → [ImageBrowserModel](../ImageViewerCore/ImageBrowserModel.swift) → [ImageList](../ImageViewerCore/ImageFile.swift) | [非同期更新](../ImageViewerTests/ImageBrowserModelTests.swift)、[並べ替えと検索](../ImageViewerTests/ImageListTests.swift) |
+| リサイズや絞り込み後に選択がずれる | [ImageGrid](../ImageViewer/ImageGrid.swift) の列数、[ImageTable](../ImageViewer/ImageTable.swift) の並び順、[ImageNavigation](../ImageViewerCore/ImageNavigation.swift) の移動先 | [グリッド](../ImageViewerTests/ThumbnailGridLayoutTests.swift)、[移動](../ImageViewerTests/ImageNavigationTests.swift) |
+| 画像が粗い、拡大位置がずれる | [ImageViewerPane](../ImageViewer/ImageViewerPane.swift) の先読み、[ImageViewport](../ImageViewerCore/ImageViewport.swift) の要求解像度、[ThumbnailLoader](../ImageViewerCore/ThumbnailLoader.swift) の縮小・同時処理数・キャッシュ | [倍率と位置](../ImageViewerTests/ImageViewportTests.swift)、[読み込み](../ImageViewerTests/ThumbnailLoaderTests.swift) |
+| タグの保存や候補の更新に失敗する | [TagName](../ImageViewerCore/TagName.swift) の共通検証、[タグの SQL](../ImageViewerCore/AppDatabase+Tags.swift)、[TagLibrary](../ImageViewerCore/TagLibrary.swift) の保存後の通知 | [DB](../ImageViewerTests/DatabaseTagTests.swift)、[通知と候補](../ImageViewerTests/TagLibraryTests.swift) |
+| 名前変更・削除が検索条件に反映されない | [左ペイン](../ImageViewer/TagSidebar.swift)と[管理画面](../ImageViewer/TagManager.swift)が共用する[名前変更](../ImageViewer/RenameTagSheet.swift)・[削除確認](../ImageViewer/DeleteTagSheet.swift)、[ImageFilter](../ImageViewerCore/ImageFilter.swift) のタグ ID | [TagManagementTests](../ImageViewerTests/TagManagementTests.swift) |
 
-| 変更箇所 | 実装と注意点 |
-| --- | --- |
-| フォルダとウィンドウ | [ContentView](../ImageViewer/ContentView.swift) がウィンドウごとの設定と検索条件を保持する。フォルダや再帰設定の変更時には右ペインを作り直す。[FolderScanner](../ImageViewerCore/FolderScanner.swift) はツリーの子フォルダ取得と画像の走査を担当する。 |
-| 一覧と検索 | [ImageBrowser](../ImageViewer/ImageBrowser.swift) はウィンドウの設定や検索条件を [ImageBrowserModel](../ImageViewerCore/ImageBrowserModel.swift) に渡す。モデルが [ImageList](../ImageViewerCore/ImageFile.swift) に走査結果を順次マージする。グリッドのちらつきを抑えるため、走査結果の反映は原則として前回から 200 ミリ秒以上空ける。反映済みの画像が絞り込み前の総数で 48 枚未満のとき、並び順が変わったとき、走査が完了したときは待たずに反映する。並べ替え時は大量の行移動を避けるため一覧を再構築し、選択と列幅は外側で保持する。 |
-| 選択と移動 | [ImageNavigation](../ImageViewerCore/ImageNavigation.swift) が入力のたびに最新の選択位置と移動先を求める。[ImageGrid](../ImageViewer/ImageGrid.swift) はリサイズ直後の上下移動と自動スクロールに描画と同じ列数を使う。[ImageTable](../ImageViewer/ImageTable.swift) は列見出しの並び順をメニューと共有する。 |
-| 画像の読み込み | [ThumbnailLoader](../ImageViewerCore/ThumbnailLoader.swift) が Image I/O で縮小し、同時処理数とキャッシュ容量を制限する。[ImageViewerPane](../ImageViewer/ImageViewerPane.swift) は前後の先読みと拡大操作、[ImageViewport](../ImageViewerCore/ImageViewport.swift) は倍率、拡大・縮小後の表示位置と再読み込みに必要な解像度を計算する。 |
-| SQLite | [AppDatabase](../ImageViewerCore/AppDatabase.swift) が接続とテーブルの初期化を担当し、[履歴](../ImageViewerCore/AppDatabase+RecentFolders.swift)と[タグ](../ImageViewerCore/AppDatabase+Tags.swift)の操作を同じ接続で直列化する。 |
-| 最近開いたフォルダ | [WelcomeView](../ImageViewer/WelcomeView.swift) が履歴を表示する。起点を開く処理は ContentView にまとめ、[RecentFolders](../ImageViewerCore/RecentFolders.swift) が保存・消去後に他のウィンドウに更新を通知する。 |
-| タグ | [タグ名の検証](../ImageViewerCore/TagName.swift)を入力欄と DB で共有する。[TagLibrary](../ImageViewerCore/TagLibrary.swift) が保存後に全ウィンドウに通知する。[TagMatches](../ImageViewerCore/ImageFilter.swift) はタグ条件・更新番号・再試行を基に該当パスを再取得する。 |
-| タグの管理 | [左ペイン](../ImageViewer/TagSidebar.swift)と[管理画面](../ImageViewer/TagManager.swift)で[名前変更](../ImageViewer/RenameTagSheet.swift)と[削除確認](../ImageViewer/DeleteTagSheet.swift)を共用する。各ウィンドウの [ImageFilter](../ImageViewerCore/ImageFilter.swift) はタグ ID を使って選択中の名前を更新し、削除時はその条件のみを解除する。 |
+### 走査と検索の更新順序
 
-走査・画像処理・検索はメインスレッドを塞がないようにする。キャンセルされた処理の結果は破棄する。検索結果を反映する前に、検索条件、走査済み枚数、並び順が現在の一覧と一致することを確認する。
+1. `ContentView` がウィンドウごとに設定と検索条件を保持する。選択フォルダ・再帰設定・起点を開くたびに増える `revision` のいずれかが変わると右ペインを作り直す。条件のリセットは `selection ?? root` の変化で判定する。
+2. `ImageBrowserModel.scan` がバッチを並べ替えてマージし、`publish` が絞り込み前の `allImages` を更新する。ちらつきを抑えるためグリッドは原則 200 ms 間隔。反映済みが 48 枚未満、並び順変更、走査完了、リスト表示では待たない。
+3. `TagMatches` はタグ ID 集合・ライブラリ更新番号・再試行番号で該当パスを再取得する。文字入力・並べ替え・走査の進行だけなら再利用する。`ImageList.filtered` に渡すパスの `nil` は制限なし、空集合は該当なしを表す。
+4. `apply` は非同期処理後にキャンセル、ファイル名、タグクエリ、走査済み枚数、並び順を再確認してから `navigation.list` を更新する。並べ替え時は大量の行移動を避けるため `.id(list.sort)` で一覧を作り直し、選択と列幅は外側に保持する。
 
 ## ビルドとテスト
 
@@ -30,21 +33,20 @@ Xcode の共有スキームは `ImageViewer`。リポジトリのルートで実
 | `scripts/package.sh` | Release 版を `dist/ImageViewer.app` に生成し、コピー前後に検証 |
 | `scripts/verify-package.sh dist/ImageViewer.app` | 既存のアプリの同梱物、対象 OS、アーキテクチャ、直接リンク先、署名を検証 |
 
-### 変更箇所に応じた手動確認
+### 手動確認の再現例
 
-- Finder から `test-images` をホーム画面にドラッグする。枠が表示され、領域外への移動や Esc で消えることを確認する。ドロップするとサブフォルダ込みで 7 枚が表示され、履歴の先頭に入る。
-- 2 ウィンドウで、片方のツリー、グリッド、リスト、拡大表示に順に別のフォルダをドロップする。対象のウィンドウだけが新しい起点の一覧に切り替わり、検索・タグ条件が解除され、表示設定は維持されることを確認する。画像の拡大時のドラッグ移動や検索欄の文字編集も試す。
-- 画像単体、パッケージ、シンボリックリンク、複数フォルダ、フォルダと画像の混在ではドロップしても表示と履歴が変わらず、複数項目では枠が出ないことを確認する。
-- 起点を 6 件開き、新規ウィンドウと再起動後に最新 5 件が並ぶことを確認する。履歴の行をクリックして開くと先頭に移り、ツリー内の移動では順序が変わらない。開けない項目ではエラー後も履歴が残る。
-- ホーム画面を 2 ウィンドウで表示し、行にポインタを重ねたときに右端に現れる「×」と右クリックの「履歴から削除」をそれぞれ試す。フォルダは開かず、確認なしで両方の画面から対象の行だけが消えることを確認する。最後の 1 件を削除すると履歴欄全体が消える。「履歴をすべて消去」は Debug 版と配布版で共有する履歴を確認なしで全件削除する。
-- 一覧と拡大表示の両方で、ツールバーの家のアイコンからホームに戻る。履歴の順序と別ウィンドウの表示が変わらず、同じ起点を開き直すと子フォルダや画像の選択、検索・タグ条件が解除されていることを確認する。表示形式、並び順、サムネイルサイズ、サブフォルダを含める設定は維持される。
-- 大量の画像を走査中にホームに戻り、すぐに別のフォルダを開いても前の画像やタグ候補が混ざらないことを確認する。
-- [test-images/](../test-images/) を開くと、サブフォルダ込みで 7 枚、直下のみで 3 枚。サブフォルダ込みで `.PNG` を検索すると 4 枚。グリッドとリストの切り替えや並べ替えでも選択が残る。
-- `test-images` を起点に `寒色` を選び、サブフォルダ込みで `05-六角形.gif` を選択する。グリッドとリストの両方で `06-星.png` を右クリックし、「Finder で開く」で `夜` フォルダが開き、「相対パスをコピー」で `寒色/夜/06-星.png` が得られることを確認する。検索欄に `.gif` を入力してからツリーの `暖色` を右クリックし、絶対パスをコピーしても `寒色` と画像の選択、検索条件が維持されることを確認する。
-- グリッドをリサイズした直後に上下キーで同じ列を移動できる。`07-拡大チェック.png` で原寸表示とドラッグを、`寒色/夜` で画像が 1 枚のときの前後移動を確認する。
-- ファイル名昇順で 02・04・06 に同じ未使用のタグを付けて絞り込む。04 を開き、表示中の画像から順にタグを外すと、06、02、検索結果なしの一覧へと移る。手動確認でのタグ編集は通常の DB に保存される。
-- 手動確認には専用の新しいタグを使う。別フォルダの画像 2 枚に同じタグを付け、2 ウィンドウで絞り込む。左ペインで名前を変更し、両方で選択が残ることを確認する。一方で削除確認を開き、他方でタグを外すと、確認した枚数のままでは削除できない。再読み込み後に削除し、他のタグやファイル名の条件が残ることを確認する。
-- 最後の画像から「×」で外したタグが「タグを管理…」で 0 枚と表示され、検索・名前変更・削除ができることを確認する。未使用タグと重複する名前への変更は拒否される。
+**Debug 版と配布版は同じ DB を使う。** 履歴の更新・消去は配布版にも反映される。タグの確認には新しい専用タグを使う。以下は [test-images](../test-images/) を起点に、変更に関係する項目をユーザーが確認する。
+
+| 対象 | 操作と期待結果 |
+| --- | --- |
+| ドロップ | Finder からホームにドラッグし、Esc で枠が消えることを確認する。ドロップすると 7 枚を表示し、履歴の先頭に入る。画像単体や複数項目では表示と履歴が変わらない |
+| 状態の分離 | 2 ウィンドウの片方で走査中にホームへ戻り、別の起点を開く。前の画像・タグ候補・検索条件が混ざらず、表示設定と他方の閲覧状態は残る |
+| 履歴 | 起点を 6 件開き、新規ウィンドウと再起動後に最新 5 件が並ぶ。ツリー内の移動では順序が変わらず、開けない履歴も残る |
+| 走査・検索 | 直下 3 枚、再帰 7 枚、再帰で `.PNG` は 4 枚。表示形式や並び順を変えても選択が残る |
+| 右クリック | `寒色` で `05-六角形.gif` を選び、再帰表示で `06-星.png` の相対パスをコピーする。選択は変わらず、結果は `寒色/夜/06-星.png` |
+| 移動・拡大 | リサイズ直後に上下キーで同じ列を移動する。`07-拡大チェック.png` で原寸表示とドラッグ、`寒色/夜` で 1 枚のときに前後移動しないことを確認する |
+| 絞り込み | ファイル名昇順で 02・04・06 に同じタグを付けて絞り込む。04 を開き、順にタグを外すと 06 → 02 → 結果なしの一覧に移る。管理画面には 0 枚で残る |
+| タグの競合 | 別フォルダの画像 2 枚に同じタグを付け、2 ウィンドウで絞り込む。改名後も両方で選択が残る。一方で削除確認を開き、他方で関連を 1 件外すと、元の件数では削除できない |
 
 ## 大量画像での性能確認
 
@@ -57,8 +59,42 @@ Xcode の共有スキームは `ImageViewer`。リポジトリのルートで実
 
 ## 配布と CI
 
-配布物はアドホック署名した `ImageViewer.app` 単体。公証は行わない。入手経路によっては macOS が起動を制限する。[Apple の案内](https://support.apple.com/ja-jp/102445)を参照。リソースを追加するときは[配布物の許可リスト](../scripts/verify-package.sh)も更新する。
+配布物はアドホック署名した未公証の `ImageViewer.app` 単体。リソース追加時は[同梱物の許可リスト](../scripts/verify-package.sh)も更新する。
 
-GitHub の **Actions → [Build ImageViewer](../.github/workflows/build.yml) → Run workflow** から手動で実行する。単体テストと Release ビルド、ZIP 展開後の検証が成功すると、実行結果の **Artifacts** から `ImageViewer-macOS-arm64.zip` を 30 日間取得できる。公開リポジトリでは他の利用者もダウンロードできるため、個人データを含めない。
+[Build ImageViewer](../.github/workflows/build.yml) は手動実行。単体テスト、Release ビルド、ZIP 展開後の検証を経て `ImageViewer-macOS-arm64.zip` を生成する。
 
 アクションの `uses:` を変更したら、[`gh actions-lock`](https://github.com/github/gh-actions-lock) で [actions.lock](../.github/workflows/actions.lock) を再生成し、`gh actions-lock --verify` で検証する。ワークフローとロックファイルの差分を確認し、一緒にコミットする。
+
+## SQLite の調査と保守
+
+保存先は `~/Library/Application Support/image-viewer-3/data.sqlite3`。単体テストは一時 DB を使う。[AppDatabase](../ImageViewerCore/AppDatabase.swift) が初回アクセス時に不足テーブルを作成し、同じ接続で操作を直列化する。[SQLiteConnection](../ImageViewerCore/SQLiteConnection.swift) は接続ごとにトランザクション開始前に外部キー制約を有効にする。
+
+- `recent_folders` は ID 降順。同じパスの削除、登録、最新 5 件を超えた分の削除を一括で確定する。
+- `images`・`tags`・`image_tags` の登録は同一トランザクションで行う。改名は `tags.name` のみ更新する。削除はトランザクション内で確認内容を照合し、`tags` の削除に伴い `ON DELETE CASCADE` で関連を消す。
+
+### フォルダ移動後の手動更新
+
+関連は画像 ID を参照するため、タグの移行には `images.path` だけを更新する。履歴は別途開き直して登録する。SQL を変更するときは [FolderMoveTests](../ImageViewerTests/FolderMoveTests.swift) の更新文も合わせる。
+
+アプリを終了し、DB のバックアップを取る。移動元と移動先のフォルダの絶対パスを、それぞれ末尾に `/` を一つ付けて `:old_prefix` と `:new_prefix` にバインドする。末尾の区切りで似た名前の隣接フォルダを除外し、文字列の先頭だけを置換する。
+
+```sql
+BEGIN IMMEDIATE;
+
+SELECT path AS old_path,
+       :new_prefix || substr(path, length(:old_prefix) + 1) AS new_path
+FROM images
+WHERE substr(path, 1, length(:old_prefix)) = :old_prefix;
+```
+
+対象と変更後のパスを確認し、意図どおりなら同じ接続・同じパラメータで次を実行する。中止する場合は `ROLLBACK;` を実行する。
+
+```sql
+UPDATE OR ROLLBACK images
+SET path = :new_prefix || substr(path, length(:old_prefix) + 1)
+WHERE substr(path, 1, length(:old_prefix)) = :old_prefix;
+
+SELECT changes() AS updated_count;
+```
+
+更新件数を確認して `COMMIT;` で確定する。確定前なら `ROLLBACK;` で取り消せる。パスの一意制約に違反した場合は更新全体が自動で取り消される。エラー時は処理を止め、衝突したレコードを確認する。
