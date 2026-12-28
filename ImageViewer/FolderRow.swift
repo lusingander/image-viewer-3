@@ -47,10 +47,14 @@ struct FolderRow: View {
     private var label: some View {
         Label {
             Text(folder.lastPathComponent)
+                .font(.system(size: 12))
                 .fontWeight(.regular)
         } icon: {
             Image(systemName: "folder")
+                .font(.system(size: 14))
         }
+        .labelReservedIconWidth(18)
+        .labelIconToTitleSpacing(5)
         .lineLimit(1)
         .truncationMode(.middle)
         .help(folder.path)

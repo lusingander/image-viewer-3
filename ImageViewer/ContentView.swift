@@ -64,14 +64,16 @@ struct ContentView: View {
                 }
                 .id(revision)
                 .listStyle(.sidebar)
+                .environment(\.sidebarRowSize, .small)
+                .environment(\.defaultMinListRowHeight, 24)
                 .contextMenu(forSelectionType: URL.self) { ids in
                     if let id = ids.first { menus.folder(id) }
                 }
                 .focused($folderTreeFocused)
                 .frame(minHeight: 120)
                 TagSidebar(selection: $filter.tags)
+                    .environment(\.defaultMinListRowHeight, 28)
             }
-            .environment(\.defaultMinListRowHeight, 28)
             .navigationSplitViewColumnWidth(min: 160, ideal: 220, max: 360)
         } detail: {
             ImageBrowser(folder: folder, menus: menus, settings: $settings, filter: $filter,
