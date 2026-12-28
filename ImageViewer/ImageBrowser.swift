@@ -37,6 +37,10 @@ struct ImageBrowser: View {
     private var list: ImageList { navigation.list }
     private var displayed: URL? { navigation.position?.file.id }
 
+    private var canOpenSelection: Bool {
+        displayed == nil && !changingFilter && !addingTag && !searching
+    }
+
     var body: some View {
         // Keep the browser mounted so that returning without navigating preserves the exact offset.
         ScrollViewReader { proxy in
@@ -257,8 +261,9 @@ struct ImageBrowser: View {
             // moved rows makes the table measure inserted rows on the main thread.
             .id(list.sort)
             .disabled(changingFilter)
+            .focusedSceneValue(canOpenSelection ? navigation : nil)
             .onKeyPress(.return) {
-                guard let selected = navigation.selected, displayed == nil, !addingTag, !searching else { return .ignored }
+                guard canOpenSelection, let selected = navigation.selected else { return .ignored }
                 navigation.open(selected)
                 return .handled
             }

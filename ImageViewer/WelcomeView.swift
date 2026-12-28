@@ -1,11 +1,8 @@
 import SwiftUI
 
 struct WelcomeView: View {
-    let choose: () -> Void
-    let open: (URL) -> Void
-    @Environment(RecentFolders.self) private var history
-    @State private var entries: [RecentFolder] = []
-    @State private var failure: String?
+    let folders: FolderActions
+    let remove: (URL) -> Void
 
     var body: some View {
         ScrollView {
@@ -15,20 +12,13 @@ struct WelcomeView: View {
                         .font(.system(size: 48, weight: .light))
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
-                    Button("フォルダを開く…", action: choose)
+                    Button("フォルダを開く…", action: folders.choose)
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
-                        .keyboardShortcut("o")
                         .help("フォルダを開く（⌘O）")
                 }
-                if !entries.isEmpty {
+                if !folders.entries.isEmpty {
                     recentFolders
-                }
-                if let failure {
-                    Label(failure, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .padding(.horizontal)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -36,17 +26,6 @@ struct WelcomeView: View {
         }
         .defaultScrollAnchor(.center, for: .alignment)
         .scrollBounceBehavior(.basedOnSize)
-        .task(id: history.revision) {
-            do {
-                let result = try await history.entries()
-                guard !Task.isCancelled else { return }
-                entries = result
-                failure = nil
-            } catch {
-                guard !Task.isCancelled else { return }
-                failure = "履歴を読み込めません。\(error.localizedDescription)"
-            }
-        }
     }
 
     private var recentFolders: some View {
@@ -56,12 +35,7 @@ struct WelcomeView: View {
                     .font(.headline)
                 Spacer()
                 Menu {
-                    Button("履歴をすべて消去", role: .destructive) {
-                        Task {
-                            do { try await history.clear() }
-                            catch { failure = "履歴を消去できません。\(error.localizedDescription)" }
-                        }
-                    }
+                    Button("履歴をすべて消去", role: .destructive, action: folders.clearHistory)
                 } label: {
                     Label("履歴の操作", systemImage: "ellipsis.circle")
                         .labelStyle(.iconOnly)
@@ -73,13 +47,8 @@ struct WelcomeView: View {
             }
             .padding(.horizontal, 8)
             Divider()
-            ForEach(entries) { entry in
-                RecentFolderRow(entry: entry, open: open) {
-                    Task {
-                        do { try await history.remove(entry.url) }
-                        catch { failure = "履歴から削除できません。\(error.localizedDescription)" }
-                    }
-                }
+            ForEach(folders.entries) { entry in
+                RecentFolderRow(entry: entry, open: folders.open) { remove(entry.url) }
             }
         }
         .frame(maxWidth: 360)

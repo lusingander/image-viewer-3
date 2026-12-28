@@ -11,6 +11,7 @@ struct ContentView: View {
     @State private var pendingFolder: FolderRequest?
     @State private var openError: String?
     @State private var historyError: String?
+    @State private var entries: [RecentFolder] = []
     @State private var fileActionError: String?
     @State private var root: URL?
     @State private var selection: URL?
@@ -23,6 +24,15 @@ struct ContentView: View {
     @State private var folderTags = FolderTags()
     @State private var tagEdits = TagEdits()
 
+    private var canOpenFolder: Bool { !isChoosingFolder && pendingFolder == nil }
+
+    private var folderActions: FolderActions {
+        FolderActions(choose: chooseFolder, entries: entries, open: { folder in
+            guard canOpenFolder else { return }
+            pendingFolder = FolderRequest(url: folder)
+        }, clearHistory: clearHistory)
+    }
+
     var body: some View {
         let request = FolderTags.Request(folder: selection ?? root, recursive: settings.recursive,
                                          revision: library.revision, retry: folderTags.retry)
@@ -30,12 +40,13 @@ struct ContentView: View {
             if let root {
                 browser(root: root)
             } else {
-                WelcomeView(choose: { isChoosingFolder = true }, open: { pendingFolder = FolderRequest(url: $0) })
-                    .disabled(pendingFolder != nil)
+                WelcomeView(folders: folderActions, remove: removeFromHistory)
+                    .disabled(!canOpenFolder)
             }
         }
         .frame(minWidth: 560, minHeight: 360)
-        .modifier(FolderDropTarget(enabled: !isChoosingFolder && pendingFolder == nil) { folder in
+        .focusedSceneValue(\.folderActions, canOpenFolder ? folderActions : nil)
+        .modifier(FolderDropTarget(enabled: canOpenFolder) { folder in
             pendingFolder = FolderRequest(url: folder, isDrop: true)
         })
         .environment(tagEdits)
@@ -43,6 +54,17 @@ struct ContentView: View {
         .onReceive(library.changes) { filter.apply($0) }
         .onChange(of: selection ?? root) { filter = ImageFilter() }
         .task(id: request) { await folderTags.load(request, from: library) }
+        .task(id: recentFolders.revision) {
+            do {
+                let result = try await recentFolders.entries()
+                guard !Task.isCancelled else { return }
+                entries = result
+            } catch {
+                guard !Task.isCancelled else { return }
+                entries = []
+                historyError = "履歴を読み込めません。\n\(error.localizedDescription)"
+            }
+        }
         .task(id: pendingFolder) {
             if let pendingFolder { await open(pendingFolder) }
         }
@@ -55,7 +77,7 @@ struct ContentView: View {
             }
         }
         .errorAlert("フォルダを開けません", message: $openError)
-        .errorAlert("履歴を保存できません", message: $historyError)
+        .errorAlert("履歴の操作を完了できません", message: $historyError)
         .errorAlert("操作を完了できません", message: $fileActionError)
         .errorAlert("タグを保存できません", message: $tagEdits.failure)
     }
@@ -94,17 +116,33 @@ struct ContentView: View {
                 .toolbar {
                     ToolbarItemGroup(placement: .primaryAction) {
                         Button("ホームに戻る", systemImage: "house", action: closeFolder)
-                            .disabled(isChoosingFolder || pendingFolder != nil)
+                            .disabled(!canOpenFolder)
                             .help("ホームに戻る")
 
-                        Button("フォルダを開く…", systemImage: "folder.badge.plus") {
-                            isChoosingFolder = true
-                        }
-                        .keyboardShortcut("o")
-                        .disabled(pendingFolder != nil)
-                        .help("フォルダを開く（⌘O）")
+                        Button("フォルダを開く…", systemImage: "folder.badge.plus", action: chooseFolder)
+                            .disabled(!canOpenFolder)
+                            .help("フォルダを開く（⌘O）")
                     }
                 }
+        }
+    }
+
+    private func chooseFolder() {
+        guard canOpenFolder else { return }
+        isChoosingFolder = true
+    }
+
+    private func removeFromHistory(_ folder: URL) {
+        Task {
+            do { try await recentFolders.remove(folder) }
+            catch { historyError = "履歴から削除できません。\n\(error.localizedDescription)" }
+        }
+    }
+
+    private func clearHistory() {
+        Task {
+            do { try await recentFolders.clear() }
+            catch { historyError = "履歴を消去できません。\n\(error.localizedDescription)" }
         }
     }
 
@@ -134,7 +172,7 @@ struct ContentView: View {
         do {
             try await recentFolders.record(folder)
         } catch {
-            historyError = error.localizedDescription
+            historyError = "履歴を保存できません。\n\(error.localizedDescription)"
         }
     }
 }

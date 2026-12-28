@@ -7,7 +7,8 @@
 | 症状 | 最初に確認する処理 | 関連テスト |
 | --- | --- | --- |
 | 起点の切り替えやドロップ後に古い状態が残る | [ContentView](../ImageViewer/ContentView.swift) の `open` と `.id`、[FolderScanner](../ImageViewerCore/FolderScanner.swift) の受け入れ判定と列挙 | [FolderScannerTests](../ImageViewerTests/FolderScannerTests.swift) |
-| 履歴の順序や別ウィンドウへの反映がおかしい | [WelcomeView](../ImageViewer/WelcomeView.swift) → [RecentFolders](../ImageViewerCore/RecentFolders.swift) → [履歴の SQL](../ImageViewerCore/AppDatabase+RecentFolders.swift) | [RecentFoldersTests](../ImageViewerTests/RecentFoldersTests.swift) |
+| メニューの対象ウィンドウや有効状態が違う | [ImageViewerCommands](../ImageViewer/ImageViewerCommands.swift) と [ContentView](../ImageViewer/ContentView.swift)・[ImageBrowser](../ImageViewer/ImageBrowser.swift) の `focusedSceneValue` | 手動確認 |
+| 履歴の順序や別ウィンドウへの反映がおかしい | [ContentView](../ImageViewer/ContentView.swift) の履歴読み込み → [RecentFolders](../ImageViewerCore/RecentFolders.swift) → [履歴の SQL](../ImageViewerCore/AppDatabase+RecentFolders.swift) | [RecentFoldersTests](../ImageViewerTests/RecentFoldersTests.swift) |
 | コピーしたパスの基準が違う | [FileMenus](../ImageViewer/FileMenus.swift) の起点と [RelativePath](../ImageViewerCore/RelativePath.swift) | [RelativePathTests](../ImageViewerTests/RelativePathTests.swift) |
 | 走査中に一覧が戻る、検索結果や順序が違う | [ImageBrowser](../ImageViewer/ImageBrowser.swift) の各 `.task` → [ImageBrowserModel](../ImageViewerCore/ImageBrowserModel.swift) → [ImageList](../ImageViewerCore/ImageFile.swift) | [非同期更新](../ImageViewerTests/ImageBrowserModelTests.swift)、[並べ替えと検索](../ImageViewerTests/ImageListTests.swift) |
 | リサイズや絞り込み後に選択がずれる | [ImageGrid](../ImageViewer/ImageGrid.swift) の列数、[ImageTable](../ImageViewer/ImageTable.swift) の並び順、[ImageNavigation](../ImageViewerCore/ImageNavigation.swift) の移動先 | [グリッド](../ImageViewerTests/ThumbnailGridLayoutTests.swift)、[移動](../ImageViewerTests/ImageNavigationTests.swift) |
@@ -39,6 +40,7 @@ Xcode の共有スキームは `ImageViewer`。リポジトリのルートで実
 
 | 対象 | 操作と期待結果 |
 | --- | --- |
+| ファイルメニュー | ⌘N でホームを追加し、⌘O でフォルダを開く。元のウィンドウだけで履歴を開き直す。両方の履歴が同じ順に更新され、手前のウィンドウだけが移動する。一覧で画像を選ぶと「選択した画像を開く」が有効になり、拡大表示に移ると無効になる |
 | ドロップ | Finder からホームにドラッグし、Esc で枠が消えることを確認する。ドロップすると 7 枚を表示し、履歴の先頭に入る。画像単体や複数項目では表示と履歴が変わらない |
 | 状態の分離 | 2 ウィンドウの片方で走査中にホームへ戻り、別の起点を開く。前の画像・タグ候補・検索条件が混ざらず、表示設定と他方の閲覧状態は残る |
 | 履歴 | 起点を 6 件開き、新規ウィンドウと再起動後に最新 5 件が並ぶ。ツリー内の移動では順序が変わらず、開けない履歴も残る |
