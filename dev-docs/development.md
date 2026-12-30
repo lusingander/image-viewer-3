@@ -34,6 +34,12 @@ Xcode の共有スキームは `ImageViewer`。リポジトリのルートで実
 | `scripts/package.sh` | Release 版を `dist/ImageViewer.app` に生成し、コピー前後に検証 |
 | `scripts/verify-package.sh dist/ImageViewer.app` | 既存のアプリの同梱物、対象 OS、アーキテクチャ、直接リンク先、署名を検証 |
 
+### About のビルド情報
+
+ImageViewer ターゲットの Generate Credits フェーズで [generate-credits.sh](../scripts/generate-credits.sh) を実行し、署名前に `Contents/Resources/Credits.rtf` を生成する。Debug・Release とも差分ビルドでも毎回更新する。Git 情報を取得できない場合は警告を出してビルドを続行する。
+
+About を開き、Commit が `git rev-parse --short HEAD` と作業ツリーの状態に合っていること、Built がビルド時の日本時間になっていることを確認する。
+
 ### 手動確認の再現例
 
 **Debug 版と配布版は同じ DB を使う。** 履歴の更新・消去は配布版にも反映される。タグの確認には新しい専用タグを使う。以下は [test-images](../test-images/) を起点に、変更に関係する項目をユーザーが確認する。

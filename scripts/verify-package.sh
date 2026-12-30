@@ -9,12 +9,13 @@ fail() {
 app=${1:?検証する .app のパスを指定してください}
 [[ -d "$app" && ! -L "$app" ]] || fail "アプリのディレクトリが必要です: $app"
 
-# Only the app icon is expected in Resources.
+# Only the app icon and About credits are expected in Resources.
 unexpected=$(cd "$app" && find . \
     ! \( -type d \( -path . -o -path ./Contents -o -path ./Contents/MacOS \
         -o -path ./Contents/Resources -o -path ./Contents/_CodeSignature \) \) \
     ! \( -type f \( -path ./Contents/Info.plist -o -path ./Contents/PkgInfo \
         -o -path ./Contents/Resources/AppIcon.icns \
+        -o -path ./Contents/Resources/Credits.rtf \
         -o -path ./Contents/MacOS/ImageViewer -o -path ./Contents/_CodeSignature/CodeResources \) \) -print)
 [[ -z "$unexpected" ]] || fail "想定外の同梱物があります: $unexpected"
 
@@ -22,6 +23,11 @@ plist="$app/Contents/Info.plist"
 binary="$app/Contents/MacOS/ImageViewer"
 [[ -x "$binary" ]] || fail "ImageViewer を実行できません"
 [[ -s "$app/Contents/Resources/AppIcon.icns" ]] || fail "アプリアイコンがありません"
+credits=$(textutil -format rtf -convert txt -stdout "$app/Contents/Resources/Credits.rtf") || fail "About の情報を読み込めません"
+commit_pattern='Commit: ([0-9a-f]{4,64}(-dirty)?|unknown)'
+built_pattern='Built: [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} JST'
+credits_pattern="^${commit_pattern}"$'\n'"${built_pattern}$"
+[[ $credits =~ $credits_pattern ]] || fail "About のビルド情報が不正です"
 [[ $(plutil -extract CFBundleIconFile raw "$plist") == AppIcon.icns ]] || fail "アイコンのファイル名が一致しません"
 [[ $(plutil -extract CFBundleExecutable raw "$plist") == ImageViewer ]] || fail "実行ファイル名が一致しません"
 [[ $(plutil -extract LSMinimumSystemVersion raw "$plist") == 27.0 ]] || fail "最低対応 OS が 27.0 ではありません"
